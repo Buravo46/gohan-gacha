@@ -2,10 +2,11 @@
 // sw.js ― Service Worker：一度開いたらオフラインでも起動できるようにする
 // =====================================================
 
-// キャッシュ名。ファイルを更新したら v3, v4… と変えると、端末の古い保存が入れ替わる
-const CACHE = "gohan-gacha-v4";
+// キャッシュ名。ファイルを更新したら v9, v10… と変えると、端末の古い保存が入れ替わる
+const CACHE = "gohan-gacha-v8";
 
 // 最初に保存しておくファイル（新しいファイルを追加したらここにも追記する）
+// icons/icon.svg は、アイコンを直すときのための元の絵で、画面では使わないので入れない
 const FILES = [
   "./",
   "./index.html",
@@ -20,6 +21,7 @@ const FILES = [
   "./js/utils.js",
   "./js/state.js",
   "./js/theme.js",
+  "./js/pictures.js",
   "./js/gacha.js",
   "./js/dishes.js",
   "./js/csv.js",
@@ -27,6 +29,8 @@ const FILES = [
   "./icons/icon-180.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
+  "./icons/maskable-192.png",
+  "./icons/maskable-512.png",
 ];
 
 // インストール時：必要なファイルをキャッシュに保存

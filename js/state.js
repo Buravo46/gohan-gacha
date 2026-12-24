@@ -6,9 +6,12 @@
    store.D    : 食事ごとの料理   { b:[{n:"料理名", u:"URL(任意)"}], l:[…], d:[…] }
    store.last : 前回出た料理名   { b:"…", … }  → 同じ料理が続けて出にくくする
    store.ON   : 食べる食事       { b:1, l:1, d:1 }  （0 = 食べない）
-   store.hist : 履歴            [{ t:時刻, r:{ b:"料理名"|null, … } }]
-   store.th   : テーマカラー番号（未選択なら undefined）
-   store.mode : 表示モード "auto" | "light" | "dark"（未選択なら自動）
+   store.today: 今日の献立       { day:"2026-12-24", r:{ b:{n,u}, … }, lock:{ b:true, … } }
+                                 → アプリを開き直しても残る。日付が変わったら使わない
+   store.hist : 最近の献立       [{ t:時刻, r:{ b:"料理名"|null, … } }]  1日1行、新しい順
+   store.draft: 追加シートの入力途中の文字  { k:"b", n:"料理名", u:"URL", open:シートを開いていたか }
+   store.th   : テーマカラー番号（未選択なら undefined = オレンジ）
+   store.mode : 画面の色 "auto"（端末に合わせる）| "light" | "dark"（未選択なら自動）
    store.large: 1 = 大きい文字（約30%拡大）/ 0または未設定 = ふつう */
 let store = {
   D: JSON.parse(JSON.stringify(DEFAULT_DISHES)), // 初期値のコピー（古いスマホでも動く書き方）
@@ -17,31 +20,57 @@ let store = {
   hist: [],
 };
 
-/* ---------- 保存されない一時的な状態（画面を閉じると消える） ----------
-   result   : 今回の結果       { b:{n,u}, … }
-   locked   : ロック中の食事   { b:true, … }
+/* ---------- 画面の状態（result と locked は store.today にも保存する） ----------
+   day      : 画面に出している献立の日付  "2026-12-24"
+   result   : 今日の結果       { b:{n,u}, … }（まだなら n が "？"）
+   locked   : 固定中の食事     { b:true, … }
+   previous : 引き直す前の結果  { b:{n,u}, … }（「元に戻す」用。引き直した食事だけ入る。なければ null）
    tab      : 表示中の画面     "gacha" | "dishes" | "settings"
+   scroll   : 画面ごとのスクロール位置（戻ってきたときに続きから見られるように）
    mealTab  : 料理リストで選んでいる食事
    busy     : 抽選アニメーション中か
-   editIndex: 編集中の料理の番号（-1 = 新規追加）
-   popKeys  : 結果が出た直後の食事（ポップ演出用） */
+   spinning : 抽選中の食事（カプセルが揺れている）
+   opening  : 結果が出た直後の食事（カプセルが開く）
+   addMeal  : 追加シートで選んでいる追加先
+   addedNow : 追加シートを開いてから追加した料理 [{k:"b", n:"料理名"}]
+   editing  : 編集シートで開いている料理 { key:"b", index:0 }（閉じているときは null） */
 const ui = {
-  result: Object.fromEntries(MEAL_KEYS.map((k) => [k, { n: UNDRAWN }])),
+  day: "",
+  result: {},
   locked: {},
+  previous: null,
   tab: "gacha",
+  scroll: {},
   mealTab: "b",
   busy: false,
-  editIndex: -1,
-  popKeys: new Set(),
+  spinning: [],
+  opening: [],
+  addMeal: "b",
+  addedNow: [],
+  editing: null,
 };
 
-/* 保存する */
+/* 保存する。保存できない環境でもアプリは動かし、何が起きていて、どうすればよいかを画面に出す */
+let saveFailed = false;
+
 function saveStore() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    if (saveFailed) showSaveNotice(""); // また保存できるようになったら、注意を消す
+    saveFailed = false;
   } catch (e) {
-    /* 保存できない環境（プライベートモード等）でもアプリは動かす */
+    saveFailed = true;
+    showSaveNotice(
+      "この端末に保存できませんでした。アプリを閉じると、いまの変更は消えます。" +
+        "残したいときは、設定の「CSVに書き出す」でファイルに保存してください。",
+    );
   }
+}
+
+/* 画面の上に注意を出す（空なら消す） */
+function showSaveNotice(message) {
+  $("saveNotice").hidden = !message;
+  $("saveNotice").querySelector("span").textContent = message;
 }
 
 /* 起動時に読み込む。足りない項目は補い、古い形式も新しい形式に直す */
@@ -50,8 +79,12 @@ function loadStore() {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) store = JSON.parse(saved);
   } catch (e) {
-    /* 壊れたデータは無視して初期値のまま */
+    showSaveNotice(
+      "保存していたデータを読み込めなかったので、最初の状態で開きました。" +
+        "書き出したCSVがあれば、設定の「CSVから読み込む」で料理を戻せます。",
+    );
   }
+  store.D = store.D || {};
   store.ON = store.ON || Object.fromEntries(MEAL_KEYS.map((k) => [k, 1]));
   store.hist = store.hist || [];
   store.last = store.last || {};
@@ -59,4 +92,40 @@ function loadStore() {
   for (const k of MEAL_KEYS) {
     store.D[k] = (store.D[k] || []).map((x) => (typeof x === "string" ? { n: x } : x));
   }
+  // 最近の献立を1日1行にそろえる（以前は、回すたびに1行増えていた）。新しい順なので、最初の1行を残す
+  const days = new Set();
+  store.hist = store.hist.filter((h) => {
+    const day = dayString(new Date(h.t));
+    return !days.has(day) && days.add(day);
+  });
+  loadToday();
+}
+
+/* 今日の献立を画面の状態に読み込む。保存されているのが別の日の献立なら、まっさらな状態から始める */
+function loadToday() {
+  ui.day = dayString();
+  const saved = store.today?.day === ui.day ? store.today : { r: {}, lock: {} };
+  ui.result = Object.fromEntries(MEAL_KEYS.map((k) => [k, saved.r[k] || { n: UNDRAWN }]));
+  ui.locked = { ...saved.lock };
+  ui.previous = null;
+}
+
+/* 今日の献立を保存する。最近の献立（store.hist）の今日の行も、いまの内容に合わせる */
+function saveToday() {
+  const drawn = MEAL_KEYS.filter((k) => ui.result[k].n !== UNDRAWN);
+  ui.day = dayString();
+  store.today = {
+    day: ui.day,
+    r: Object.fromEntries(drawn.map((k) => [k, ui.result[k]])),
+    lock: ui.locked,
+  };
+  if (drawn.length) {
+    const row = Object.fromEntries(
+      MEAL_KEYS.map((k) => [k, store.ON[k] && drawn.includes(k) ? ui.result[k].n : null]), // 食べない食事は null
+    );
+    const today = Object.values(row).some(Boolean) ? [{ t: Date.now(), r: row }] : [];
+    const pastDays = store.hist.filter((h) => dayString(new Date(h.t)) !== ui.day);
+    store.hist = [...today, ...pastDays].slice(0, MAX_HISTORY);
+  }
+  saveStore();
 }

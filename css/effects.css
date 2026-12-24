@@ -1,32 +1,181 @@
 /* =====================================================
    effects.css ― 演出
-   紙吹雪 / 「動きを減らす」設定への対応
+   ・見せ場は1か所だけ：ガチャを回すと、カプセルが揺れて、順番に開く
+   ・それ以外は、「押せた」「切り替わった」が分かる短い動きだけ
+   ・ずっと動き続けるものは置かない
+   ・端末で「動きを減らす」を選んでいる人には、動きを止める（js/gacha.js も合わせて抽選の演出を省く）
    ===================================================== */
 
-/* 紙吹雪（JSが <span class="confetti"> を作って落とす） */
-.confetti {
-  position: fixed;
-  top: -30px;
-  z-index: 20;
-  font-size: 1.5rem;
-  pointer-events: none;
-  animation: fall 1.5s ease-in forwards;
+/* ---------- 見せ場：ガチャ ---------- */
+
+/* ボタンのカプセルが回る */
+.draw-btn[aria-busy="true"] .draw-capsule {
+  animation: capsule-turn 0.8s cubic-bezier(0.45, 0, 0.2, 1);
 }
-@keyframes fall {
-  to { transform: translateY(105vh) rotate(360deg); }
+@keyframes capsule-turn {
+  to { transform: rotate(360deg); }
 }
 
-/* 端末で「動きを減らす」を選んでいる人には、アニメーションを止める */
+/* カプセルが揺れる（食事ごとに少しずらす） */
+.is-spinning .cap-body {
+  transform-box: view-box;
+  transform-origin: 50% 90%;
+  animation: capsule-shake 0.42s ease-in-out infinite;
+  animation-delay: calc(var(--order, 0) * -0.13s);
+}
+@keyframes capsule-shake {
+  0%, 100% { transform: rotate(0) translateY(0); }
+  20% { transform: rotate(-11deg) translateY(-5px); }
+  45% { transform: rotate(3deg) translateY(0); }
+  70% { transform: rotate(10deg) translateY(-4px); }
+}
+
+/* カプセルが開いて、料理が飛び出す（朝 → 昼 → 夕 の順に） */
+.is-opening .cap-top,
+.is-opening .cap-bottom {
+  transform-box: view-box;
+  transform-origin: 50% 55%;
+  animation: lid-off 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation-delay: calc(var(--order, 0) * 0.14s);
+}
+.is-opening .cap-bottom {
+  animation-name: base-off;
+}
+@keyframes lid-off {
+  to { transform: translate(18px, -46px) rotate(38deg) scale(0.8); opacity: 0; }
+}
+@keyframes base-off {
+  to { transform: translateY(26px) scale(0.85); opacity: 0; }
+}
+.is-dish {
+  animation: dish-pop 0.55s cubic-bezier(0.25, 1.6, 0.45, 1) both;
+  animation-delay: calc(var(--order, 0) * 0.14s + 0.08s);
+}
+@keyframes dish-pop {
+  from { transform: scale(0.35); opacity: 0; }
+}
+.is-popping .meal-name {
+  transform-origin: left center; /* 左寄せの文字が、横にずれずにその場で大きくなるように */
+  animation: name-pop 0.35s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  animation-delay: calc(var(--order, 0) * 0.14s + 0.1s);
+}
+@keyframes name-pop {
+  from { transform: scale(0.8); opacity: 0; }
+}
+.is-popping .meal-actions,
+.is-popping .pill {
+  animation: fade-in 0.25s both;
+  animation-delay: calc(var(--order, 0) * 0.14s + 0.25s);
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+/* 紙吹雪：開いたカプセルから飛び散る（js/gacha.js が作る） */
+.confetti {
+  position: fixed;
+  z-index: 20;
+  width: 8px;
+  height: 11px;
+  margin: -5px 0 0 -4px;
+  border-radius: 2px;
+  opacity: 0;
+  pointer-events: none;
+  animation: burst 1.1s cubic-bezier(0.15, 0.7, 0.4, 1);
+}
+.confetti:nth-of-type(3n) {
+  height: 8px;
+  border-radius: 50%;
+}
+@keyframes burst {
+  0% { transform: scale(0.3); opacity: 1; }
+  45% { transform: translate(var(--dx), var(--dy)) rotate(calc(var(--turn) * 0.6)); opacity: 1; animation-timing-function: ease-in; }
+  100% { transform: translate(calc(var(--dx) * 1.2), calc(var(--dy) + 120px)) rotate(var(--turn)); opacity: 0; }
+}
+
+/* ---------- 押せた・切り替わった ---------- */
+
+/* 押している間、少し縮む（行のように横いっぱいのものは縮めず、色だけ変える） */
+.btn,
+.pill,
+.fab,
+.share-btn,
+.option,
+.meal-add,
+.meal-actions button,
+.meal-choices button,
+.theme-picker button {
+  transition: transform 0.12s;
+}
+.btn:active,
+.pill:active,
+.fab:active,
+.share-btn:active,
+.option:active,
+.meal-add:active,
+.meal-actions button:active,
+.meal-choices button:active,
+.theme-picker button:active {
+  transform: scale(0.96);
+}
+
+/* 画面を切り替えたとき */
+main > section {
+  animation: view-in 0.2s ease-out;
+}
+@keyframes view-in {
+  from { transform: translateY(8px); opacity: 0; }
+}
+
+/* 入力に合わせて料理の絵が変わったとき */
+.is-new-pic .pic {
+  animation: dish-pop 0.3s cubic-bezier(0.25, 1.5, 0.45, 1);
+}
+
+/* シート：下からすべり出て、閉じるときは下へ戻る */
+.sheet {
+  transform: translateY(100%);
+  transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1);
+  transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1), overlay 0.32s allow-discrete, display 0.32s allow-discrete;
+}
+.sheet[open] {
+  transform: none;
+}
+.sheet::backdrop {
+  opacity: 0;
+  transition: opacity 0.25s, overlay 0.25s allow-discrete, display 0.25s allow-discrete;
+}
+.sheet[open]::backdrop {
+  opacity: 1;
+}
+@starting-style {
+  .sheet[open] { transform: translateY(100%); }
+  .sheet[open]::backdrop { opacity: 0; }
+}
+/* 上の書き方が使えないブラウザ：出るときだけ動かす */
+@supports not (transition-behavior: allow-discrete) {
+  .sheet[open] { animation: slide-up 0.25s ease-out; }
+}
+@keyframes slide-up {
+  from { transform: translateY(40px); opacity: 0; }
+}
+
+/* お知らせ */
+.snackbar {
+  animation: view-in 0.2s ease-out;
+}
+
+/* ---------- 「動きを減らす」設定への対応 ---------- */
 @media (prefers-reduced-motion: reduce) {
-  .confetti {
-    display: none;
+  *,
+  *::before,
+  *::after,
+  *::backdrop {
+    animation: none !important;
+    transition: none !important;
   }
-  .hero,
-  .floaters span,
-  .draw-btn,
-  .draw-btn::after,
-  .sheet-panel,
-  section {
-    animation: none;
+  .confetti,
+  .is-opening {
+    display: none;
   }
 }

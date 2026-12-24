@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!--
+    アプリアイコンの元の絵：透明なカプセルに入ったおにぎり。
+    円・楕円・曲線の座標を決めて、このアプリのために一から描いたもの（README の「アイコンと絵」）。
+    直したときは、この絵から icon-180 / icon-192 / icon-512.png を書き出して置き換える。
+    maskable-192 / maskable-512.png は、丸く切り抜かれても欠けないように scale(1.08) を scale(1.04) にして書き出す。
+  -->
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a5896"/><stop offset="1" stop-color="#1a2c57"/></linearGradient>
+    <linearGradient id="yellow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffdb63"/><stop offset="1" stop-color="#ffb21c"/></linearGradient>
+    <linearGradient id="rice" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#fff"/><stop offset="1" stop-color="#ebe2d3"/></linearGradient>
+    <clipPath id="ball"><circle cx="256" cy="256" r="184"/></clipPath>
+  </defs>
+
+  <!-- 背景（四角のまま。角の丸みや丸い切り抜きは、スマホが付ける） -->
+  <rect width="512" height="512" fill="url(#night)"/>
+
+  <g transform="translate(256 256) scale(1.08) rotate(-12) translate(-256 -256)">
+    <!-- 透明なふた。輪郭の下の端は、ふちの輪で隠れる -->
+    <path d="M77 286A181 181 0 1 1 435 286z" fill="#fff" fill-opacity=".26"/>
+    <path d="M77 286A181 181 0 1 1 435 286" fill="none" stroke="#fff" stroke-opacity=".82" stroke-width="10"/>
+
+    <!-- 下半分のふち（輪）と、その内側 -->
+    <ellipse cx="256" cy="288" rx="192" ry="52" fill="#fff2c8"/>
+    <ellipse cx="256" cy="280" rx="180" ry="36" fill="#cf8400"/>
+
+    <!-- おにぎり（ご飯・のり・のりの光） -->
+    <g transform="translate(256 238) rotate(6)">
+      <path d="M0-127c19 0 32 11 44 31 22 36 42 73 59 107 18 36 2 74-37 74H-66c-40 0-55-38-37-74 17-34 37-71 59-107 12-20 25-31 44-31z" fill="url(#rice)"/>
+      <path d="M-46 14c0-9 7-16 16-16h60c9 0 16 7 16 16v72h-92z" fill="#1f2d38"/>
+      <path d="M-46 14c0-9 7-16 16-16h14v88h-30z" fill="#fff" fill-opacity=".1"/>
+    </g>
+
+    <!-- 下半分と、右側のかげ -->
+    <g clip-path="url(#ball)">
+      <path d="M72 290A184 44 0 0 0 440 290V460H72z" fill="url(#yellow)"/>
+      <path d="M440 290A184 44 0 0 1 306 330c28 46 5 90-36 116H460z" fill="#cf8400" fill-opacity=".2"/>
+    </g>
+
+    <!-- 手前のふち（おにぎりの下を隠す） -->
+    <path d="M64 288A192 52 0 0 0 448 288L436 280A180 36 0 0 1 76 280z" fill="#fff2c8"/>
+
+    <!-- ふたのつや -->
+    <path d="M113 224a150 150 0 0 1 76-102" fill="none" stroke="#fff" stroke-width="21" stroke-linecap="round"/>
+    <circle cx="226" cy="106" r="10.5" fill="#fff"/>
+  </g>
+</svg>

@@ -1,84 +1,220 @@
 /* =====================================================
    base.css ― 基本設定
-   1. 配色（CSS変数）  2. リセット・全体レイアウト  3. 共通パーツ
+   1. 配色（CSS変数）  2. 文字サイズ・余白・角丸  3. リセット・全体レイアウト  4. 共通パーツ
    ※ HTMLの <link> は base → layout → gacha → dishes → settings → effects の順
    ===================================================== */
 
-/* ---------- 1. 配色（ライトモード） ---------- */
+/* ---------- 1. 配色（ライトモード） ----------
+   文字と背景の組み合わせは、どのテーマでもコントラスト比 4.5:1 以上を確認済み
+   （大きな文字・枠線・アイコンは 3:1 以上）。色を変えるときは、読みやすさも確かめること。
+
+   oklch(明るさ 鮮やかさ 色合い) で書いた色は、色合い（--theme-hue）だけがテーマに合わせて変わる。
+   明るさは変わらないので、どのテーマを選んでも文字の読みやすさは同じになる */
 :root {
-  --bg: #fff8f1;              /* ページ背景 */
-  --card: #fff;               /* カード背景 */
-  --text: #33261c;            /* 文字色 */
-  --muted: #8c7a6b;           /* 補足の文字色 */
-  --accent: #ff7a45;          /* メインカラー（テーマ選択で上書きされる） */
-  --border: #f1e3d6;          /* 枠線 */
-  --shadow: 0 4px 16px rgba(120, 70, 30, 0.1);
+  color-scheme: light; /* スクロールバーなど、ブラウザが描く部品の明暗 */
 
-  --grad-1: #ff7a45;          /* テーマのグラデーション色1（JSが書き換える） */
-  --grad-2: #ffb347;          /* テーマのグラデーション色2 */
+  /* 画面全体 */
+  --bg: var(--theme-bg);                         /* ページ背景（テーマごとの色。js/config.js の bg） */
+  --card: #ffffff;                               /* カード・シートの背景 */
+  --text: oklch(28% 0.026 var(--theme-hue));     /* 文字 */
+  --muted: oklch(49% 0.035 var(--theme-hue));    /* 補足の文字 */
+  --shadow: 0 1px 2px oklch(45% 0.08 var(--theme-hue) / 0.08), 0 8px 22px oklch(45% 0.08 var(--theme-hue) / 0.11);
+  --hairline: oklch(56% 0.045 var(--theme-hue) / 0.22);  /* 一覧の区切り線 */
+  --bar-bg: oklch(99.5% 0.004 var(--theme-hue) / 0.86);  /* タブバー（後ろの画面が少し透ける） */
 
-  /* 薄いアクセント色：メインカラーとカード色を混ぜて自動計算 */
-  --accent-strength: 16%;
-  --accent-soft: color-mix(in srgb, var(--accent) var(--accent-strength), var(--card));
+  /* 部品 */
+  --off: oklch(94.5% 0.018 var(--theme-hue));          /* 「お休み」のカード・手順など、控えめな面 */
+  --off-border: oklch(84% 0.035 var(--theme-hue));     /* 点線の枠 */
+  --btn-bg: oklch(94.2% 0.02 var(--theme-hue));        /* ふつうのボタン（キャンセル・閉じる など） */
+  --segment-bg: oklch(91.8% 0.026 var(--theme-hue));   /* 食事を選ぶボタンの、くぼんだ土台 */
+  --segment-on: #ffffff;                               /* その中で、選ばれているもの */
+  --input-bg: #ffffff;                                 /* 入力欄 */
+  --input-border: oklch(60% 0.032 var(--theme-hue));
+  --track: oklch(60% 0.032 var(--theme-hue));          /* スイッチがオフのときの土台 */
+  --handle: oklch(84% 0.029 var(--theme-hue));         /* シート上部のつまみ */
 
-  /* 「白い文字を載せる面」の色。ダークモードでは濃くして、文字を読みやすくする */
-  --accent-solid: var(--accent);  /* 選択中のタブ・保存ボタン・＋ボタン */
-  --deep-1: var(--grad-1);        /* ヘッダー・ガチャボタンのグラデーション */
-  --deep-2: var(--grad-2);
+  /* エラー・注意・お知らせ */
+  --error: #b42318;
+  --error-tint: #fdecea;
+  --warn-bg: #fff4d6;
+  --warn-fg: #7a4a00;
+  --snack-bg: var(--text);  /* 画面下のお知らせ（画面とは明暗を逆にして目立たせる） */
+  --snack-fg: var(--bg);
+  --snack-action: var(--theme-ink-dark);  /* お知らせの「元に戻す」。暗い面に載るのでダーク用の色を使う */
 
-  --track: var(--border);         /* スイッチがオフのときの土台の色 */
-  --off-opacity: 0.55;            /* 「食べない」カードの薄さ */
+  /* 食事ごとの色（tint = 薄い背景、ink = 文字・枠線・塗り） */
+  --b-tint: #fff3d6;
+  --b-ink: #8a5a00;
+  --b-on: #c97700;    /* on = スイッチがオンのときの土台（白い丸との差が 3:1 以上） */
+  --l-tint: #def5ea;
+  --l-ink: #1d7a4f;
+  --l-on: #1c9463;
+  --d-tint: #ebeafe;
+  --d-ink: #5248c9;
+  --d-on: #5f52e0;
 
-  box-sizing: border-box;
-  padding-top: env(safe-area-inset-top, 0px); /* ノッチ対策 */
+  /* テーマカラー（初期値はオレンジ。設定画面で選ぶと js/theme.js が上書きする） */
+  --theme-hue: 64;
+  --theme-bg: #fff3e8;
+  --theme-bg-dark: #1e1710;
+  --theme-ink: #b4410f;
+  --theme-soft: #ffeadf;
+  --theme-btn: #ff7a45;
+  --theme-cta-1: #ff7a45;
+  --theme-cta-2: #ffb347;
+  --theme-ink-dark: #ff9a70;
+  --theme-soft-dark: #4a3328;
+  --theme-btn-dark: #a94a26;
+  --theme-btn-fg-dark: #ffffff;
+  --theme-cta-1-dark: #a94a26;
+  --theme-cta-2-dark: #ad5427;
+
+  /* 実際に使うテーマの色（ライトモード） */
+  --ink: var(--theme-ink);      /* 選択中の文字・アイコン */
+  --soft: var(--theme-soft);    /* 選択中の背景 */
+  --btn: var(--theme-btn);      /* 「追加」「保存」などの目立つボタン */
+  --btn-fg: #2b1a10;            /* その上の文字（明るい色＋濃い文字） */
+  --cta-1: var(--theme-cta-1);  /* ガチャボタンのグラデーション */
+  --cta-2: var(--theme-cta-2);
+  --cta-shadow: 0 6px 18px oklch(45% 0.08 var(--theme-hue) / 0.28);
+  --cta-glow: oklch(45% 0.1 var(--theme-hue) / 0.26);  /* ガチャボタンの下に落ちる影 */
+  --cta-edge: rgb(0 0 0 / 0.28);                       /* ガチャボタンの厚み（下で、ボタンと同じ系統の濃い色にする） */
+  --scene-dim: 0;                                      /* 食事カードの背景を暗くする度合い（ダークモード用） */
 }
 
 /* ---------- ダークモード ----------
-   端末の設定に合わせて自動で切り替わる。設定画面の「表示モード」で手動も選べる。
-   読みやすさのポイント：
-   ・カードを背景より明るくし、枠線をはっきりさせる
-   ・補足文字を明るくする
-   ・白い文字を載せる面は、色を濃くして文字との差を確保する */
+   端末の設定に合わせて自動で切り替わる。設定画面の「画面の色」で手動も選べる。 */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #1c1714;
-    --card: #2c2520;
-    --text: #f8f0e8;
-    --muted: #c4b5a5;
-    --accent: #ff9a70;
-    --border: #54463a;
-    --shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
-    --accent-strength: 22%;
-    --accent-solid: color-mix(in srgb, var(--accent) 66%, #000);
-    --deep-1: color-mix(in srgb, var(--grad-1) 70%, #000);
-    --deep-2: color-mix(in srgb, var(--grad-2) 70%, #000);
-    --track: #6b5b4e;
-    --off-opacity: 0.7;
+    color-scheme: dark;
+    --bg: var(--theme-bg-dark);
+    --card: oklch(27% 0.018 var(--theme-hue));
+    --text: oklch(96% 0.013 var(--theme-hue));
+    --muted: oklch(78% 0.028 var(--theme-hue));
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 22px rgb(0 0 0 / 0.32);
+    --hairline: oklch(80% 0.03 var(--theme-hue) / 0.17);
+    --bar-bg: oklch(23% 0.016 var(--theme-hue) / 0.88);
+    --off: oklch(24% 0.018 var(--theme-hue));
+    --off-border: oklch(48.5% 0.03 var(--theme-hue));
+    --btn-bg: oklch(35% 0.024 var(--theme-hue));
+    --segment-bg: oklch(22% 0.016 var(--theme-hue));
+    --segment-on: oklch(37% 0.024 var(--theme-hue));
+    --input-bg: oklch(24% 0.018 var(--theme-hue));
+    --input-border: oklch(58.5% 0.033 var(--theme-hue));
+    --track: oklch(58.5% 0.033 var(--theme-hue));
+    --handle: oklch(48.5% 0.03 var(--theme-hue));
+    --error: #ff9b8f;
+    --error-tint: #4a2420;
+    --warn-bg: #3d321c;
+    --warn-fg: #f6c96a;
+    --snack-action: var(--theme-ink);
+    --b-tint: #3d321c;
+    --b-ink: #f6c96a;
+    --b-on: #f6c96a;
+    --l-tint: #23382e;
+    --l-ink: #6fdcaa;
+    --l-on: #6fdcaa;
+    --d-tint: #2d2a4d;
+    --d-ink: #aaa4ff;
+    --d-on: #aaa4ff;
+    --ink: var(--theme-ink-dark);
+    --soft: var(--theme-soft-dark);
+    --btn: var(--theme-btn-dark);
+    --btn-fg: var(--theme-btn-fg-dark);
+    --cta-1: var(--theme-cta-1-dark);
+    --cta-2: var(--theme-cta-2-dark);
+    --cta-shadow: 0 4px 14px rgb(0 0 0 / 0.5);
+    --cta-glow: rgb(0 0 0 / 0.45);
+    --scene-dim: 0.28;
   }
 }
 
 /* 手動でダークを選んだとき（<html data-theme="dark">）。上と同じ値にしておくこと */
 :root[data-theme="dark"] {
-  --bg: #1c1714;
-  --card: #2c2520;
-  --text: #f8f0e8;
-  --muted: #c4b5a5;
-  --accent: #ff9a70;
-  --border: #54463a;
-  --shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
-  --accent-strength: 22%;
-  --accent-solid: color-mix(in srgb, var(--accent) 66%, #000);
-  --deep-1: color-mix(in srgb, var(--grad-1) 70%, #000);
-  --deep-2: color-mix(in srgb, var(--grad-2) 70%, #000);
-  --track: #6b5b4e;
-  --off-opacity: 0.7;
+  color-scheme: dark;
+  --bg: var(--theme-bg-dark);
+  --card: oklch(27% 0.018 var(--theme-hue));
+  --text: oklch(96% 0.013 var(--theme-hue));
+  --muted: oklch(78% 0.028 var(--theme-hue));
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 22px rgb(0 0 0 / 0.32);
+  --hairline: oklch(80% 0.03 var(--theme-hue) / 0.17);
+  --bar-bg: oklch(23% 0.016 var(--theme-hue) / 0.88);
+  --off: oklch(24% 0.018 var(--theme-hue));
+  --off-border: oklch(48.5% 0.03 var(--theme-hue));
+  --btn-bg: oklch(35% 0.024 var(--theme-hue));
+  --segment-bg: oklch(22% 0.016 var(--theme-hue));
+  --segment-on: oklch(37% 0.024 var(--theme-hue));
+  --input-bg: oklch(24% 0.018 var(--theme-hue));
+  --input-border: oklch(58.5% 0.033 var(--theme-hue));
+  --track: oklch(58.5% 0.033 var(--theme-hue));
+  --handle: oklch(48.5% 0.03 var(--theme-hue));
+  --error: #ff9b8f;
+  --error-tint: #4a2420;
+  --warn-bg: #3d321c;
+  --warn-fg: #f6c96a;
+  --snack-action: var(--theme-ink);
+  --b-tint: #3d321c;
+  --b-ink: #f6c96a;
+  --b-on: #f6c96a;
+  --l-tint: #23382e;
+  --l-ink: #6fdcaa;
+  --l-on: #6fdcaa;
+  --d-tint: #2d2a4d;
+  --d-ink: #aaa4ff;
+  --d-on: #aaa4ff;
+  --ink: var(--theme-ink-dark);
+  --soft: var(--theme-soft-dark);
+  --btn: var(--theme-btn-dark);
+  --btn-fg: var(--theme-btn-fg-dark);
+  --cta-1: var(--theme-cta-1-dark);
+  --cta-2: var(--theme-cta-2-dark);
+  --cta-shadow: 0 4px 14px rgb(0 0 0 / 0.5);
+  --cta-glow: rgb(0 0 0 / 0.45);
+  --scene-dim: 0.28;
 }
 
-/* ---------- 文字サイズ ----------
-   すべての文字は rem（= html の文字サイズの何倍か）で指定している。
-   「大きい文字」をONにすると <html data-text="large"> になり、全体が約30%大きくなる。
-   倍率を変えたいときは、下の 1.3 を変更する */
+/* ガチャボタンの厚み：ボタンの色を少し暗くした色（color-mix を使えない古いブラウザでは、上の予備の色のまま） */
+@supports (color: color-mix(in oklab, red, blue)) {
+  :root { --cta-edge: color-mix(in oklab, var(--cta-1) 76%, black); }
+}
+
+/* 食事ごとの色を、部品の中で --meal-tint / --meal-ink として使えるようにする */
+.meal-b { --meal-tint: var(--b-tint); --meal-ink: var(--b-ink); --meal-on: var(--b-on); }
+.meal-l { --meal-tint: var(--l-tint); --meal-ink: var(--l-ink); --meal-on: var(--l-on); }
+.meal-d { --meal-tint: var(--d-tint); --meal-ink: var(--d-ink); --meal-on: var(--d-on); }
+
+/* ---------- 2. 文字サイズ・余白・角丸 ----------
+   値に名前を付けて、ここだけに書く。各画面のCSSでは名前だけを使う。
+   ・同じ役割のものが、どの画面でも同じ大きさになる
+   ・余白の差が、そのまま「まとまり」の差として伝わる（グループの中の余白 < グループの間の余白） */
 :root {
+  /* 文字：役割で選ぶ。1つの画面で使うのは3段階まで */
+  --font-title: 1.625rem;    /* 26px：ページの見出し */
+  --font-name: 1.375rem;     /* 22px：決まった料理名（ガチャ画面で一番大きい文字） */
+  --font-heading: 1.25rem;   /* 20px：シートの見出し */
+  --font-body: 1rem;         /* 16px：本文・ボタン・入力欄（iPhoneで勝手に拡大されない大きさ） */
+  --font-caption: 0.8125rem; /* 13px：補足 */
+
+  /* 余白 */
+  --space-xs: 4px;
+  --space-sm: 8px;    /* アイコンと文字の間・グループの中 */
+  --space-md: 12px;   /* カードとカードの間 */
+  --space-lg: 16px;   /* カードの内側・画面の端 */
+  --space-xl: 24px;   /* グループとグループの間 */
+  --space-xxl: 32px;
+
+  /* 角丸 */
+  --radius-card: 24px;
+  --radius-button: 16px;
+  --radius-tile: 14px;    /* 料理の小さな絵の土台 */
+  --radius-pill: 999px;
+
+  /* 押せるものの最小の大きさ（iPhone は 44pt、Android は 48dp が目安なので、大きい方に合わせる） */
+  --tap: 48px;
+
+  /* 文字の倍率。「大きい」を選ぶと <html data-text="large"> になり、文字が約30%大きくなる。
+     文字は rem（html の文字サイズの何倍か）で書いているので、ここを変えると全部に効く。
+     ※ アイコン・スイッチなど、文字ではない部品は px で書いているので大きさは変わらない */
   --text-scale: 1;
 }
 :root[data-text="large"] {
@@ -86,9 +222,10 @@
 }
 html {
   font-size: calc(100% * var(--text-scale));
+  -webkit-text-size-adjust: 100%;
 }
 
-/* ---------- 2. リセット・全体レイアウト ---------- */
+/* ---------- 3. リセット・全体レイアウト ---------- */
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -104,102 +241,235 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  line-height: 1.5;
+  /* 日本語の折り返し：言葉の途中で折り返さない（「引き直/す」のように1文字だけ残らないように）。
+     auto-phrase は対応ブラウザ（Chrome など）だけで効き、それ以外（Safari など）は keep-all
+     （句読点・かっこ・<wbr> の位置で折り返す）。
+     それでも1行に入りきらない言葉は、はみ出さずにその場で折り返す（anywhere。横に並んだ部品が
+     縮むときの幅の計算も今までどおりになるので、狭い画面でも文字が枠からはみ出さない） */
+  word-break: keep-all;
+  word-break: auto-phrase;
+  overflow-wrap: anywhere;
+}
+
+/* 数と単位など、途中で折り返したくないまとまり */
+.nowrap {
+  white-space: nowrap;
+}
+
+/* シートを開いている間は、後ろの画面がスクロールしないようにする */
+html:has(dialog[open]) {
+  overflow: hidden;
 }
 
 main {
-  max-width: 520px;       /* スマホ幅のまま中央に表示 */
+  max-width: 520px; /* スマホ幅のまま中央に表示 */
   margin: 0 auto;
-  padding: 0 16px 110px;  /* 下は、タブバーに隠れない余白 */
+  /* 下の余白 = 画面下に固定した部分（ガチャボタン・タブバー）の高さ。JSが --dock-h を入れる */
+  padding: calc(var(--space-lg) + env(safe-area-inset-top, 0px)) var(--space-lg)
+    calc(var(--dock-h, 240px) + var(--space-xl));
 }
 
-/* ---------- 3. 共通パーツ ---------- */
-.card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  padding: 16px;
-  margin-bottom: 14px;
-  box-shadow: var(--shadow);
-}
-.card--spaced {
-  margin-top: 16px;
-}
-.card h3 {
-  margin: 0 0 10px;
-  font-size: 0.9375rem;
-}
-
+/* ---------- 4. 共通パーツ ---------- */
 button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
   font: inherit;
   cursor: pointer;
+}
+button,
+a,
+label {
+  touch-action: manipulation; /* 続けて押しても、画面が拡大されないようにする */
+}
+
+/* 押している間：文字と同じ色を薄く重ねて、「押せた」とすぐ分かるようにする（全部のボタン・リンクで共通） */
+button:not([aria-disabled="true"]):active,
+a:active,
+.choice:active {
+  box-shadow: inset 0 0 0 100vmax rgb(128 128 128 / 0.16); /* 下の書き方（color-mix）が使えない古いブラウザ用 */
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor 12%, transparent);
+}
+
+/* アイコンは、横に長い文字があっても縮めない */
+svg {
+  flex-shrink: 0;
+}
+
+/* 料理などの絵（js/pictures.js） */
+.pic {
+  display: block;
+}
+
+/* キーボード操作のときだけ、いま選ばれている部品に枠を出す */
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* 画面には出さず、読み上げソフトにだけ伝える文字 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
   border: 0;
-  border-radius: 14px;
-  color: inherit;
-  background: var(--accent-soft);
 }
 
-/* 補足説明の小さな文字 */
-.hint {
-  font-size: 0.75rem;
+/* カード（白い面）。枠線は引かず、影の差だけで背景から浮かせる */
+.card {
+  background: var(--card);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+}
+
+/* ページの見出し */
+.page-head h1 {
+  margin: 0;
+  font-size: var(--font-title);
+  font-weight: 800;
+  line-height: 1.3;
+}
+.page-sub {
+  margin: var(--space-xs) 0 0;
+  font-size: var(--font-caption);
   color: var(--muted);
-  margin: 0 0 12px;
-}
-.hint--tight {
-  margin: 10px 0 0;
-}
-.hint--center {
-  text-align: center;
 }
 
-/* 「まだありません」などの空表示 */
-.empty {
-  color: var(--muted);
-  text-align: center;
-  font-size: 0.875rem;
-  padding: 20px 0;
-  line-height: 1.7;
+/* ボタン */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-height: 52px;
+  padding: 0 var(--space-lg);
+  border-radius: var(--radius-button);
+  background: var(--btn-bg);
+  color: var(--text);
+  font-size: var(--font-body);
+  font-weight: 700;
+}
+.btn--primary {   /* 次にしてほしい操作（追加・保存）。塗りつぶすのは1つの画面に1つだけ */
+  background: var(--btn);
+  color: var(--btn-fg);
+  font-weight: 800;
+}
+.btn--danger {    /* 消える操作（入れ替える）。押し間違えないよう、強く塗りつぶさず、薄い赤にする */
+  background: var(--error-tint);
+  color: var(--error);
 }
 
-/* ---------- ON/OFFスイッチ（食べる／食べない・大きい文字 などで共通）----------
-   大きさは rem なので、文字サイズに合わせて一緒に大きくなる */
-.switch {
+/* 同じ幅で横に並べるボタン（固定する／引き直す、キャンセル／保存）。
+   文字が大きくて1行に入りきらないときは、縦に並べる */
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.button-row > * {
+  flex: 1 1 0;
+  min-width: max-content;
+}
+
+/* 小さな丸ボタン（レシピ・元に戻す）。見た目の高さは40pxで、反応する範囲は上下左右に4pxずつ広い */
+.pill {
   position: relative;
   flex: none;
-  width: 2.875rem;
-  height: 1.625rem;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: 40px;
+  padding: 0 var(--space-md);
+  border-radius: var(--radius-pill);
+  background: var(--soft);
+  color: var(--ink);
+  font-size: var(--font-caption);
+  font-weight: 700;
+  text-decoration: none;
 }
-.switch input {          /* 本物のチェックボックスは透明にして全面に重ねる */
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.switch i {              /* スイッチの土台 */
-  position: absolute;
-  inset: 0;
-  background: var(--track);
-  border-radius: 99px;
-  transition: 0.2s;
-}
-.switch i::after {       /* 白い丸 */
+.pill::after {
   content: "";
   position: absolute;
-  top: 0.1875rem;
-  left: 0.1875rem;
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: 50%;
-  background: #fff;
-  transition: 0.2s;
+  inset: calc((40px - var(--tap)) / 2);
 }
-/* オンのときの色：食事カードの中ならその食事の色、それ以外はアクセント色 */
-.switch input:checked + i {
-  background: var(--meal-color, var(--accent-solid));
+
+/* 入力欄 */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
 }
-.switch input:checked + i::after {
-  transform: translateX(1.25rem);
+.field-label {
+  font-size: var(--font-caption);
+  font-weight: 700;
+  color: var(--muted);
+}
+.input {
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 var(--space-md);
+  border: 1.5px solid var(--input-border);
+  border-radius: var(--radius-button);
+  background: var(--input-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-body);
+}
+.input:focus-visible {
+  outline-width: 2px;
+  outline-offset: 1px;
+}
+.input[aria-invalid="true"] {
+  border: 2px solid var(--error);
+}
+.input[aria-invalid="true"]:focus-visible {
+  outline-color: var(--error);
+}
+.input-row {
+  display: flex;
+  gap: var(--space-sm);
+}
+.input-row .input {
+  flex: 1;
+}
+
+/* 入力欄の下に出すエラー文 */
+.field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin: 0;
+  color: var(--error);
+  font-size: var(--font-caption);
+  font-weight: 700;
+}
+
+/* 注意の文（保存できないとき・CSVに読み込めない行があるとき・iPhoneの保存場所） */
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: var(--space-md);
+  border-radius: var(--radius-button);
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-size: var(--font-caption);
+  font-weight: 700;
+}
+#saveNotice {
+  margin-bottom: var(--space-lg);
 }

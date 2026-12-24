@@ -7,17 +7,22 @@
   ファイル構成
     index.html ........ 画面の骨組み（このファイル）
     css/ .............. 見た目（base → layout → gacha → dishes → settings → effects）
-    js/ ............... 動作（config → utils → state → theme → gacha → dishes → csv → app）
+    js/ ............... 動作（config → utils → state → theme → pictures → gacha → dishes → csv → app）
     manifest.webmanifest / sw.js / icons/ ... ホーム画面追加・オフライン対応（PWA）
+
+  線のアイコンは Lucide（https://lucide.dev, ISC License。一部は Feather 由来で MIT License）の形を使っています
+  ライセンス全文は THIRD_PARTY_NOTICES.md にあります
+  アプリアイコンと、料理・カプセルの絵は、このアプリのために描いたものです（README の「アイコンと絵」）
 -->
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- interactive-widget=resizes-content：Android でキーボードが出たとき、入力欄やボタンが隠れないように画面を縮める -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>今日のごはんガチャ</title>
 
     <!-- スマホのアプリ風表示・ホーム画面追加用の設定 -->
-    <meta name="theme-color" content="#ff7a45" />
+    <meta name="theme-color" content="#fff3e8" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="ごはんガチャ" />
@@ -37,145 +42,426 @@
 
   <body>
     <main>
-      <!-- ヘッダー -->
-      <div class="hero">
-        <div class="floaters"><span>🍙</span><span>🍜</span><span>🥗</span></div>
-        <small id="todayLabel"></small>
-        <h1>今日は何を食べる？ 🍽️</h1>
-        <div class="hero-badge" id="dishCountBadge"></div>
-      </div>
+      <!-- 端末に保存できなかったときだけ表示（js/state.js） -->
+      <p class="notice" id="saveNotice" role="alert" hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+        <span></span>
+      </p>
 
-      <!-- ① ガチャ画面：食事カード3枚・ガチャボタン・履歴 -->
-      <section id="view-gacha">
-        <div id="mealCards"></div>
-        <button class="draw-btn" id="drawBtn">🎲 ガチャを回す！</button>
-        <button class="ghost-btn" id="shareBtn">📋 結果をコピー／共有</button>
+      <!-- ① ガチャ画面：見出し・食事カード・最近の献立（ガチャボタンは画面下に固定） -->
+      <section id="view-gacha" class="view--gacha" aria-labelledby="gachaTitle">
+        <header class="page-head page-head--small">
+          <div>
+            <span class="page-date" id="todayLabel"></span>
+            <h1 id="gachaTitle" tabindex="-1">今日は何を食べる？</h1>
+          </div>
+          <!-- 引き直したときだけ表示。1つ前の結果に戻す -->
+          <button type="button" class="pill" id="undoDraw" aria-label="元に戻す（引き直す前の結果）" hidden>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
+            元に戻す
+          </button>
+        </header>
 
-        <div class="card card--spaced">
-          <h3>🕘 最近の献立</h3>
-          <div id="historyList"></div>
-        </div>
+        <div class="meal-cards" id="mealCards"></div>
+
+        <!-- 履歴は、1回でもガチャを回すと表示される -->
+        <section class="card history" id="historyCard" aria-labelledby="historyTitle" hidden>
+          <h2 id="historyTitle">最近の献立</h2>
+          <table class="history-table" id="historyTable"></table>
+        </section>
       </section>
 
-      <!-- ② 料理リスト画面：食事タブと登録済みの料理 -->
-      <section id="view-dishes" hidden>
-        <div class="segmented" id="mealTabs"></div>
+      <!-- ② 料理リスト画面：食事タブと、登録した料理 -->
+      <section id="view-dishes" class="view--dishes" aria-labelledby="dishesTitle" hidden>
+        <header class="page-head">
+          <h1 id="dishesTitle">料理リスト</h1>
+          <p class="page-sub" id="dishTotal"></p>
+        </header>
+        <div class="meal-choices meal-tabs" id="mealTabs" role="group" aria-label="表示する食事"></div>
         <div id="dishList"></div>
       </section>
 
-      <!-- ③ 設定画面：CSV・ホーム画面追加の案内・テーマ・アイコンの説明 -->
-      <section id="view-settings" hidden>
-        <div class="card">
-          <h3>💾 データのバックアップ（CSV）</h3>
-          <div class="button-row">
-            <button id="exportBtn">📤 書き出す</button>
-            <button id="importBtn">📥 読み込む</button>
-          </div>
-          <label class="check-label">
-            <input type="checkbox" id="replaceCheck" />
-            読み込み時に今の登録内容をCSVで置き換える（オフなら追加のみ）
-          </label>
-          <p class="hint hint--tight">列は「食事,料理名,URL」です。</p>
-          <p class="hint hint--tight">食事は 朝食・昼食・夕食のいずれかとなります。</p>
-          <p class="hint hint--tight">Excelでも編集でき、別のスマホへの引っ越しにも使えます。</p>
-          <!-- 「読み込む」ボタンから呼び出す、見えないファイル選択 -->
-          <input type="file" id="csvFile" accept=".csv,text/csv,.txt" hidden />
-        </div>
+      <!-- ③ 設定画面：見た目・データ・アプリ -->
+      <section id="view-settings" class="view--settings" aria-labelledby="settingsTitle" hidden>
+        <header class="page-head">
+          <h1 id="settingsTitle">設定</h1>
+        </header>
 
-        <div class="card">
-          <h3>📲 ホーム画面に追加（アプリ化）</h3>
-          <ul class="legend">
-            <li><span>🍎</span>iPhone：Safariの共有ボタン →「ホーム画面に追加」</li>
-            <li>
-              <span>🤖</span>Android：Chromeのメニュー
-              →「ホーム画面に追加」または「アプリをインストール」
-            </li>
-          </ul>
-          <p class="hint hint--tight">追加するとアイコンから全画面で起動できます。</p>
-          <p class="hint hint--tight">
-            追加後にデータが空のときは元の画面でCSVを書き出し、こちらで読み込んでください。
-          </p>
-        </div>
-
-        <div class="card">
-          <h3>🔠 文字サイズ</h3>
-          <div class="setting-row">
-            <div>
-              <b>大きい文字</b>
-              <p class="hint">ONにすると、文字を約30%大きくします。</p>
+        <section class="settings-group" aria-labelledby="groupLook">
+          <h2 class="group-title" id="groupLook">見た目</h2>
+          <div class="card group-card">
+            <div class="setting setting--inline">
+              <span class="setting-name" id="sizeLabel">文字の大きさ</span>
+              <div class="size-options" id="sizePicker" role="group" aria-labelledby="sizeLabel">
+                <button type="button" class="option" data-large="0">
+                  <span class="size-sample" aria-hidden="true">あ</span>
+                  <span class="option-label">ふつう</span>
+                </button>
+                <button type="button" class="option" data-large="1">
+                  <span class="size-sample size-sample--large" aria-hidden="true">あ</span>
+                  <span class="option-label">大きい</span>
+                </button>
+              </div>
             </div>
-            <label class="switch">
-              <input type="checkbox" id="largeTextToggle" />
-              <i></i>
-            </label>
+            <hr class="divider" />
+            <div class="setting">
+              <span class="setting-name" id="modeLabel">画面の色</span>
+              <div class="mode-options" id="modePicker" role="group" aria-labelledby="modeLabel">
+                <button type="button" class="option" data-mode="light">
+                  <span class="mode-preview mode-preview--light" aria-hidden="true"><i></i></span>
+                  <span class="option-label">ライト</span>
+                </button>
+                <button type="button" class="option" data-mode="dark">
+                  <span class="mode-preview mode-preview--dark" aria-hidden="true"><i></i></span>
+                  <span class="option-label">ダーク</span>
+                </button>
+                <button type="button" class="option" data-mode="auto">
+                  <span class="mode-preview mode-preview--auto" aria-hidden="true"></span>
+                  <span class="option-label">端末に<wbr />合わせる</span>
+                </button>
+              </div>
+            </div>
+            <hr class="divider" />
+            <div class="setting">
+              <div class="theme-head">
+                <span class="setting-name" id="themeLabel">テーマカラー</span>
+                <span class="theme-name" id="themeName"></span>
+              </div>
+              <div class="theme-picker" id="themePicker" role="group" aria-labelledby="themeLabel"></div>
+            </div>
           </div>
-        </div>
+        </section>
 
-        <div class="card">
-          <h3>🌓 表示モード</h3>
-          <div class="segmented" id="modePicker"></div>
-          <p class="hint hint--tight">「自動」は、スマホのダークモード設定に合わせます。</p>
-        </div>
+        <section class="settings-group" aria-labelledby="groupData">
+          <h2 class="group-title" id="groupData">データ</h2>
+          <div class="card group-card">
+            <button type="button" class="row-btn" id="exportBtn">
+              <span class="row-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+              </span>
+              <span class="row-text">
+                <span class="row-title">CSVに書き出す</span>
+                <span class="row-sub" id="exportSub"></span>
+              </span>
+            </button>
+            <hr class="divider" />
+            <button type="button" class="row-btn" id="importBtn">
+              <span class="row-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
+              </span>
+              <span class="row-text">
+                <span class="row-title">CSVから読み込む</span>
+                <span class="row-sub">読み込む前に、追加か入れ替えかを選べます</span>
+              </span>
+            </button>
+          </div>
+          <p class="group-note">データはこの端末の中だけに保存されます</p>
+          <!-- 「CSVから読み込む」から呼び出す、見えないファイル選択 -->
+          <input type="file" id="csvFile" accept=".csv,text/csv,.txt" hidden />
+        </section>
 
-        <div class="card">
-          <h3>🎨 テーマカラー</h3>
-          <div class="theme-picker" id="themePicker"></div>
-        </div>
+        <!-- すでにホーム画面から開いているときは表示しない -->
+        <section class="settings-group" id="appGroup" aria-labelledby="groupApp">
+          <h2 class="group-title" id="groupApp">アプリ</h2>
+          <div class="card group-card">
+            <button type="button" class="row-btn" id="installBtn">
+              <span class="row-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>
+              </span>
+              <span class="row-text">
+                <span class="row-title">ホーム画面に追加</span>
+                <span class="row-sub">アプリのように全画面で使えます</span>
+              </span>
+            </button>
+          </div>
+        </section>
 
-        <div class="card">
-          <h3>📖 アイコンについて</h3>
-          <ul class="legend">
-            <li><span>🔒</span>その食事を固定し、他だけ引き直します</li>
-            <li><span>🔄</span>その食事だけ引き直します</li>
-            <li><span>⚪</span>その食事を「食べる／食べない」に切り替えます</li>
-            <li><span>🔗</span>タップでリンク先を開きます</li>
-            <li><span>✏️</span>料理名・URLを編集します</li>
-            <li><span>🗑️</span>その料理を削除します</li>
-          </ul>
-        </div>
-
-        <p class="hint hint--center">
-          データはこの端末のブラウザに保存されます。<br />
-          前回と同じ料理は出にくくしています。
+        <p class="app-footer">
+          <img class="app-icon" src="icons/icon-192.png" width="56" height="56" alt="" />
+          <b>今日のごはんガチャ</b>
+          MITライセンス
         </p>
       </section>
     </main>
 
-    <!-- 料理追加ボタン（料理リスト画面でのみ表示） -->
-    <button class="fab" id="addFab" hidden aria-label="料理を追加">＋</button>
+    <!-- 画面下に固定する部分（上から ＋ボタン・お知らせ・ガチャボタン・タブバー） -->
+    <div class="dock" id="dock">
+      <!-- 料理リスト画面でだけ表示 -->
+      <div class="fab-row" id="fabRow" hidden>
+        <button type="button" class="fab" id="addFab">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+          <span id="fabLabel"></span>
+        </button>
+      </div>
 
-    <!-- 画面下のタブバー（data-tab の値が表示する画面の名前） -->
-    <nav id="tabBar">
-      <button data-tab="gacha" class="is-active"><span>🎰</span>ガチャ</button>
-      <button data-tab="dishes"><span>📚</span>料理リスト</button>
-      <button data-tab="settings"><span>⚙️</span>設定</button>
-    </nav>
-
-    <!-- 料理の追加・編集シート（普段は非表示） -->
-    <div class="sheet" id="sheet" hidden>
-      <div class="sheet-backdrop" id="sheetBackdrop"></div>
-      <div class="sheet-panel">
-        <h3 id="sheetTitle"></h3>
-        <!-- 追加のとき：改行で複数入力 ／ 編集のとき：1件だけ入力 -->
-        <textarea id="sheetMulti" placeholder="料理名（改行で複数）"></textarea>
-        <input id="sheetName" maxlength="30" placeholder="料理名" />
-        <input id="sheetUrl" type="url" placeholder="参照URL（任意）" />
-        <p class="hint" id="sheetNote"></p>
-        <div class="sheet-buttons">
-          <button id="sheetCancel">キャンセル</button>
-          <button id="sheetSave" class="primary">保存</button>
+      <!-- お知らせ（スナックバー） -->
+      <div class="snackbar" id="snackbar" hidden>
+        <span class="snack-text" id="snackText"></span>
+        <div class="snack-actions">
+          <button type="button" class="snack-undo" id="snackUndo" hidden>元に戻す</button>
+          <button type="button" class="snack-close" id="snackClose" aria-label="お知らせを閉じる">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
         </div>
       </div>
+
+      <!-- ガチャ画面でだけ表示。下の小さな文字で、押すと何が決まるかを伝える -->
+      <div class="cta-bar" id="ctaBar">
+        <button type="button" class="share-btn" id="shareBtn" hidden>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
+          共有
+        </button>
+        <button type="button" class="draw-btn" id="drawBtn">
+          <!-- アプリのアイコンと同じ、カプセルに入ったおにぎり（押すと1回転する） -->
+          <svg class="draw-capsule" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="22" fill="#24386b"/><g transform="translate(3.5 3.5) scale(.84) rotate(-10 22 22)"><path d="M4.6 25a18 18 0 1 1 34.8 0z" fill="#fff" opacity=".26"/><path d="M4.6 25a18 18 0 1 1 34.8 0" fill="none" stroke="#fff" stroke-width="2"/><ellipse cx="22" cy="25" rx="18.5" ry="5" fill="#fff2c8"/><ellipse cx="22" cy="24.3" rx="17" ry="3.7" fill="#cf8400"/><path d="M22 7.5c2 0 3.3 1.2 4.5 3.1 2.2 3.6 4.2 7.2 5.9 10.7 1.8 3.7.2 9.2-3.7 9.2H15.3c-3.9 0-5.5-5.5-3.7-9.2 1.7-3.5 3.7-7.1 5.9-10.7 1.2-1.9 2.5-3.1 4.5-3.1z" fill="#fff"/><path d="M17.2 21.5c0-1 .7-1.7 1.7-1.7h6.2c1 0 1.7.7 1.7 1.7V32h-9.6z" fill="#1f2d38"/><path d="M4 25.5a18 5 0 0 0 36 0a18 15 0 0 1-36 0z" fill="#ffc02e"/><path d="M3.5 25A18.5 5.2 0 0 0 40.5 25L39 24.3A17 3.7 0 0 1 5 24.3z" fill="#fff2c8"/><path d="M8.2 17.5a14.5 14.5 0 0 1 4.3-7.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></g></svg>
+          <span class="draw-text">
+            <span class="draw-main" id="drawLabel">ガチャを回す</span>
+            <span class="draw-sub" id="drawSub"></span>
+          </span>
+        </button>
+      </div>
+
+      <!-- タブバー（data-tab の値が表示する画面の名前） -->
+      <nav class="tab-bar" id="tabBar" aria-label="画面の切り替え">
+        <button type="button" data-tab="gacha" aria-current="page">
+          <span class="tab-icon" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="tab-fill" d="M3.200 13.200c4.600 2.700 13 2.700 17.600 0a9 9 0 0 1-17.600 0z" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="9"/><path d="M3.200 13.200c4.600 2.700 13 2.700 17.600 0"/><path d="M7.300 8.900a5.600 5.600 0 0 1 2.300-2.600"/></svg>
+          </span>
+          ガチャ
+        </button>
+        <button type="button" data-tab="dishes">
+          <span class="tab-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+          </span>
+          料理リスト
+        </button>
+        <button type="button" data-tab="settings">
+          <span class="tab-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          </span>
+          設定
+        </button>
+      </nav>
     </div>
 
-    <!-- お知らせ（トースト）表示用 -->
-    <div id="toast"></div>
+    <!-- 読み上げソフト用：お知らせの文を読み上げる（画面には出ない） -->
+    <p class="sr-only" id="liveRegion" aria-live="polite"></p>
+
+    <!-- ===== シート（普段は非表示。<dialog> を下から出す） ===== -->
+
+    <!-- 料理を追加：1品ずつ続けて追加できる -->
+    <dialog class="sheet" id="addSheet" aria-labelledby="addTitle">
+      <div class="sheet-body">
+        <div class="sheet-top">
+          <span class="sheet-handle" aria-hidden="true"></span>
+          <div class="sheet-head">
+            <h2 class="sheet-title" id="addTitle" tabindex="-1">料理を追加</h2>
+            <button type="button" class="sheet-done" id="addDone">完了</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label" id="addMealLabel">追加先</span>
+          <div class="meal-choices" id="addMealPicker" role="group" aria-labelledby="addMealLabel"></div>
+        </div>
+        <form class="field" id="addForm" novalidate>
+          <label class="field-label" for="addName">料理名</label>
+          <div class="input-row">
+            <span class="input-pic" id="addPic" aria-hidden="true"></span>
+            <input class="input" id="addName" type="text" maxlength="30" autocomplete="off" enterkeyhint="done" aria-describedby="addNameError" autofocus />
+            <button type="submit" class="btn btn--primary btn--add">追加</button>
+          </div>
+          <p class="field-error" id="addNameError" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+            <span></span>
+          </p>
+          <button type="button" class="url-toggle" id="addUrlToggle">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            レシピのURLを付ける（任意）
+          </button>
+          <div class="field url-field" id="addUrlField" hidden>
+            <label class="field-label" for="addUrl">レシピのURL（任意）</label>
+            <input class="input" id="addUrl" type="url" inputmode="url" autocomplete="off" enterkeyhint="done" placeholder="https://" aria-describedby="addUrlError" />
+            <p class="field-error" id="addUrlError" hidden>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+              <span></span>
+            </p>
+          </div>
+        </form>
+        <div class="added" id="addedBox" hidden>
+          <h3 id="addedTitle"></h3>
+          <ul id="addedList"></ul>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- 料理を編集：名前・URLの変更と、削除 -->
+    <dialog class="sheet" id="editSheet" aria-labelledby="editTitle">
+      <div class="sheet-body">
+        <div class="sheet-top">
+          <span class="sheet-handle" aria-hidden="true"></span>
+          <div class="sheet-head" id="editHead">
+            <span class="edit-icon" id="editIcon" aria-hidden="true"></span>
+            <h2 class="sheet-title" id="editTitle" tabindex="-1" autofocus>料理を編集</h2>
+            <span class="edit-meal" id="editMeal"></span>
+          </div>
+        </div>
+        <form class="edit-form" id="editForm" novalidate>
+          <div class="field">
+            <label class="field-label" for="editName">料理名</label>
+            <input class="input" id="editName" type="text" maxlength="30" autocomplete="off" enterkeyhint="done" aria-describedby="editNameError" />
+            <p class="field-error" id="editNameError" hidden>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+              <span></span>
+            </p>
+          </div>
+          <div class="field">
+            <label class="field-label" for="editUrl">レシピのURL（任意）</label>
+            <div class="input-row">
+              <input class="input" id="editUrl" type="url" inputmode="url" autocomplete="off" enterkeyhint="done" placeholder="https://" aria-describedby="editUrlError" />
+              <a class="btn url-open" id="editUrlOpen" target="_blank" rel="noopener" hidden>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+                開く
+              </a>
+            </div>
+            <p class="field-error" id="editUrlError" hidden>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+              <span></span>
+            </p>
+          </div>
+          <div class="sheet-actions button-row">
+            <button type="button" class="btn" id="editCancel">キャンセル</button>
+            <button type="submit" class="btn btn--primary">保存</button>
+          </div>
+        </form>
+        <div class="delete-zone">
+          <button type="button" class="delete-btn" id="editDelete">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+            この料理を削除
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- CSVから読み込む：中身を確かめてから、追加か入れ替えかを選ぶ -->
+    <dialog class="sheet" id="csvSheet" aria-labelledby="csvTitle">
+      <div class="sheet-body">
+        <div class="sheet-top">
+          <span class="sheet-handle" aria-hidden="true"></span>
+          <div class="sheet-head">
+            <h2 class="sheet-title" id="csvTitle">CSVから読み込む</h2>
+          </div>
+        </div>
+        <div class="file-card">
+          <span class="file-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/></svg>
+          </span>
+          <div class="file-info">
+            <span class="file-name" id="csvFileName"></span>
+            <span class="file-count" id="csvFound"></span>
+            <div class="chips" id="csvChips"></div>
+          </div>
+        </div>
+        <p class="notice" id="csvSkipped" hidden>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+          <span></span>
+        </p>
+        <fieldset class="choices">
+          <legend>読み込み方</legend>
+          <div class="choice-list">
+            <label class="choice">
+              <input type="radio" name="csvMode" value="add" checked />
+              <span class="choice-text">
+                <span class="choice-title">今のリストに追加する<span class="badge">おすすめ</span></span>
+                <span class="choice-desc" id="csvAddDesc"></span>
+              </span>
+            </label>
+            <label class="choice choice--danger">
+              <input type="radio" name="csvMode" value="replace" />
+              <span class="choice-text">
+                <span class="choice-title">今のリストと入れ替える</span>
+                <span class="choice-desc" id="csvReplaceDesc"></span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+        <div class="sheet-actions button-row">
+          <button type="button" class="btn" id="csvCancel">キャンセル</button>
+          <button type="button" class="btn btn--primary" id="csvConfirm">追加する</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- ホーム画面に追加の手順（iPhone／Android で中身を切り替える） -->
+    <dialog class="sheet" id="installSheet" aria-labelledby="installTitle">
+      <div class="sheet-body">
+        <div class="sheet-top">
+          <span class="sheet-handle" aria-hidden="true"></span>
+          <div class="sheet-head">
+            <img class="app-icon" src="icons/icon-192.png" width="48" height="48" alt="" />
+            <h2 class="sheet-title" id="installTitle">ホーム画面に追加</h2>
+          </div>
+          <p class="sheet-sub" id="installFor"></p>
+        </div>
+        <ol class="steps" id="stepsIos">
+          <li>
+            <span class="step-num" aria-hidden="true">1</span>
+            <span class="step-text">
+              <span>Safariの<b>共有</b>ボタンを押す</span>
+              <span class="step-hint">「…」メニューの中にある場合もあります</span>
+            </span>
+            <span class="step-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
+            </span>
+          </li>
+          <li>
+            <span class="step-num" aria-hidden="true">2</span>
+            <span class="step-text"><span>「<b>ホーム画面に追加</b>」を選ぶ</span></span>
+            <span class="step-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>
+            </span>
+          </li>
+          <li>
+            <span class="step-num" aria-hidden="true">3</span>
+            <span class="step-text"><span>右上の「<b>追加</b>」を押す</span></span>
+          </li>
+        </ol>
+        <ol class="steps" id="stepsAndroid" hidden>
+          <li>
+            <span class="step-num" aria-hidden="true">1</span>
+            <span class="step-text">
+              <span>Chromeの<b>メニュー</b>を開く</span>
+              <span class="step-hint">画面の右上にある「︙」です</span>
+            </span>
+            <span class="step-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+            </span>
+          </li>
+          <li>
+            <span class="step-num" aria-hidden="true">2</span>
+            <span class="step-text"><span>「<b>ホーム画面に追加</b>」または「<b>アプリをインストール</b>」を選ぶ</span></span>
+          </li>
+          <li>
+            <span class="step-num" aria-hidden="true">3</span>
+            <span class="step-text"><span>「<b>追加</b>」または「<b>インストール</b>」を押す</span></span>
+          </li>
+        </ol>
+        <div class="notice install-note" id="installNote">
+          <p>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+            <span>ホーム画面から開くと、Safariとは別の保存場所になります。今のリストを移すときは、先にCSVに書き出して、ホーム画面のアプリで読み込んでください。</span>
+          </p>
+          <button type="button" class="btn" id="installExport"></button>
+        </div>
+        <button type="button" class="btn" id="installClose">閉じる</button>
+      </div>
+    </dialog>
 
     <!-- JavaScript（上から順に読み込まれる。順番を変えないこと） -->
     <script src="js/config.js"></script>
     <script src="js/utils.js"></script>
     <script src="js/state.js"></script>
     <script src="js/theme.js"></script>
+    <script src="js/pictures.js"></script>
     <script src="js/gacha.js"></script>
     <script src="js/dishes.js"></script>
     <script src="js/csv.js"></script>

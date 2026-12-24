@@ -1,72 +1,407 @@
 /* =====================================================
-   settings.css ― 設定画面
-   CSVボタン / 説明リスト / チェック / テーマカラー選択
+   settings.css ― 設定画面と、CSV読み込み・ホーム画面に追加のシート
    ===================================================== */
 
-/* 設定1行分：左に説明、右にスイッチ */
-.setting-row {
+.view--settings {
   display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+}
+
+/* ---------- グループ（見た目／データ／アプリ） ---------- */
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.group-title {
+  margin: 0;
+  font-size: var(--font-caption);
+  font-weight: 700;
+  color: var(--muted);
+}
+.group-card {
+  overflow: hidden;
+}
+.group-note {
+  margin: 0;
+  font-size: var(--font-caption);
+  color: var(--muted);
+}
+.divider {
+  margin: 0 var(--space-lg);
+  border: 0;
+  border-top: 1px solid var(--hairline);
+}
+
+/* 設定1項目分 */
+.setting {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md) var(--space-lg);
+}
+.setting--inline {   /* 名前と選択肢を横に並べる（入りきらなければ折り返す） */
+  flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
 }
-.setting-row b {
-  font-size: 1rem;
-}
-.setting-row .hint {
-  margin: 4px 0 0;
+.setting-name {
+  font-weight: 700;
 }
 
-/* 横並びのボタン（書き出す／読み込む） */
-.button-row {
+/* ---------- 選択肢のボタン（文字の大きさ・画面の色） ---------- */
+.option {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: var(--tap);
+  padding: 0 var(--space-md);
+  border-radius: var(--radius-button);
+  background: var(--btn-bg);
+  color: var(--text);
 }
-.button-row button {
+.option[aria-pressed="true"] {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 2px var(--ink);
+  color: var(--ink);
+}
+.option-label {
+  font-size: var(--font-caption);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+/* 文字の大きさ：実際の大きさの「あ」を見せる（ここだけは px で固定） */
+.size-options {
+  display: flex;
+  gap: var(--space-sm);
+}
+.size-sample {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+}
+.size-sample--large {
+  font-size: 21px;
+}
+
+/* 画面の色：小さな見本つき */
+.mode-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(3.8rem, 1fr)); /* 3つ並べる。文字が大きくて入りきらなければ折り返す */
+  gap: var(--space-sm);
+}
+.mode-options .option {
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-height: 64px;
+  padding: var(--space-sm) var(--space-xs);
+}
+.mode-preview {
+  display: flex;
+  align-items: center;
+  width: calc(100% - 8px);
+  height: 32px;
+  padding: 0 var(--space-sm);
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
+}
+.mode-preview i {
+  width: 60%;
+  height: 4px;
+  border-radius: 2px;
+}
+/* 見本の色は、選んでいるテーマの背景色（ライト用とダーク用）をそのまま見せる */
+.mode-preview--light { background: var(--theme-bg); }
+.mode-preview--light i { background: var(--theme-bg-dark); }
+.mode-preview--dark { background: var(--theme-bg-dark); }
+.mode-preview--dark i { background: var(--theme-bg); }
+.mode-preview--auto { background: linear-gradient(135deg, var(--theme-bg) 0 50%, var(--theme-bg-dark) 50% 100%); }
+
+/* テーマカラー：丸ボタン。選ばれているものにはチェックと輪を付ける */
+.theme-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.theme-name {
+  font-size: var(--font-caption);
+  color: var(--muted);
+}
+.theme-picker {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-xs); /* 選択中の輪が、枠の外に切れないように */
+}
+.theme-picker button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: #2b1a10;
+}
+.theme-picker button::after {  /* 反応する範囲は、見た目の丸より上下左右に4pxずつ広い */
+  content: "";
+  position: absolute;
+  inset: calc((40px - var(--tap)) / 2);
+}
+.theme-picker [aria-pressed="true"] {
+  box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--ink);
+}
+
+/* ---------- 押すと何かが始まる行（CSV・ホーム画面に追加） ---------- */
+.row-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  width: 100%;
+  min-height: 60px;
+  padding: var(--space-md) var(--space-lg);
+  color: var(--text);
+  text-align: left;
+}
+.row-btn:focus-visible {
+  outline-offset: -3px;
+}
+.row-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--ink);
+}
+.row-text {
   flex: 1;
-  padding: 14px 6px;
-  font-size: 0.875rem;
-}
-
-/* 「置き換える」チェック */
-.check-label {
-  display: block;
-  margin-top: 12px;
-  font-size: 0.8125rem;
-  color: var(--muted);
-}
-
-/* 説明リスト（アイコン＋説明を1行ずつ） */
-.legend {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  font-size: 0.875rem;
-  line-height: 1.7;
-  color: var(--muted);
-}
-.legend li {
+  min-width: 0;
   display: flex;
-  gap: 10px;
+  flex-direction: column;
 }
-.legend span {
-  flex: 0 0 3.4em;
+.row-title {
+  font-weight: 700;
+  line-height: 1.4;
+}
+.row-sub {
+  font-size: var(--font-caption);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.app-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0;
+  font-size: var(--font-caption);
+  color: var(--muted);
   text-align: center;
 }
 
-/* テーマカラーの丸ボタン */
-.theme-picker {
+.app-footer b {
+  color: var(--text);
+}
+.app-icon {   /* このアプリのアイコン（ホーム画面と同じ形に、角を丸める） */
+  display: block;
+  border-radius: 22.5%;
+  box-shadow: var(--shadow);
+}
+
+/* ---------- CSV読み込みシート ---------- */
+.file-card {    /* 選んだファイルの中身 */
   display: flex;
-  gap: 12px;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border-radius: var(--radius-button);
+  background: var(--off);
 }
-.theme-picker button {
-  width: 44px;
-  height: 44px;
-  border: 3px solid transparent;
+.file-icon {    /* 押せない飾りなので、テーマカラーは使わない */
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--muted);
+}
+.file-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+.file-name {
+  font-weight: 700;
+  line-height: 1.4;
+}
+.file-count {
+  font-size: var(--font-caption);
+  color: var(--muted);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+.chip {         /* 「朝食 5」 */
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-pill);
+  background: var(--meal-tint);
+  color: var(--meal-ink);
+  font-size: var(--font-caption);
+  font-weight: 700;
+}
+
+/* 読み込み方（追加する／入れ替える） */
+.choices {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.choices legend {
+  margin-bottom: var(--space-sm);
+  padding: 0;
+  font-size: var(--font-caption);
+  font-weight: 700;
+  color: var(--muted);
+}
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border-radius: var(--radius-button);
+  background: var(--btn-bg);
+  cursor: pointer;
+}
+.choice input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+.choice--danger input {
+  accent-color: var(--error);
+}
+/* 選ばれている方を塗る。「入れ替える」は消える操作なので赤系にする */
+.choice:has(input:checked) {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.choice--danger:has(input:checked) {
+  background: var(--error-tint);
+  box-shadow: inset 0 0 0 2px var(--error);
+}
+.choice--danger:has(input:checked) .choice-desc {
+  color: var(--error);
+}
+.choice-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.choice-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-sm);
+  font-weight: 700;
+  line-height: 1.4;
+}
+.badge {        /* 「おすすめ」 */
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--text);
+  font-size: var(--font-caption);
+}
+.choice-desc {
+  font-size: var(--font-caption);
+  color: var(--muted);
+}
+
+/* ---------- ホーム画面に追加シート ---------- */
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: 52px;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-button);
+  background: var(--off);
+}
+/* 番号とアイコンは押せないので、テーマカラーは使わない（押せるボタンと見分けられるように） */
+.step-num {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  background-clip: padding-box;
-  box-shadow: 0 0 0 1px var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 800;
 }
-.theme-picker .is-active {
-  border-color: var(--text);
+.step-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.step-hint {
+  font-size: var(--font-caption);
+  color: var(--muted);
+}
+.step-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  color: var(--muted);
+}
+.install-note {   /* iPhoneは保存場所が別になる、という注意 */
+  flex-direction: column;
+}
+.install-note p {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin: 0;
+  font-weight: 500;
+}
+.install-note .btn {
+  min-height: var(--tap);
+  background: var(--card);
 }

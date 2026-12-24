@@ -2,37 +2,71 @@
    dishes.js ― 料理リスト画面と、追加・編集シート
    ===================================================== */
 
+/* 料理を変えたときに、関係する画面をまとめて描き直す
+   （料理リスト・ガチャ画面の「○品から」・設定画面の「○品をファイルに保存」） */
+function refreshDishViews() {
+  renderDishList();
+  renderGacha();
+  renderExportSummary();
+}
+
 /* ---------- 表示 ---------- */
 
-/* 料理リストの1件分のHTML */
-function dishItemHtml(dish, index) {
-  const link = dish.u
-    ? ` <a class="link-pill link-pill--small" href="${escapeHtml(dish.u)}" target="_blank" rel="noopener">🔗</a>`
-    : "";
+/* 料理リストの1行分のHTML。行全体を押すと編集シートが開く */
+function dishRowHtml(dish, index) {
+  const name = escapeHtml(dish.n);
   return `
-    <div class="dish-item">
-      <div class="dish-name">${escapeHtml(dish.n)}${link}</div>
-      <button data-edit="${index}" aria-label="編集">✏️</button>
-      <button data-delete="${index}" aria-label="削除">🗑️</button>
+    <li class="dish-row">
+      <button type="button" class="dish-edit" data-edit="${index}" aria-label="「${name}」を編集"></button>
+      ${dishPicture(dish.n)}
+      <span class="dish-name">${name}</span>
+      ${dish.u ? recipeLinkHtml(dish) : ""}
+      <span class="dish-chevron">${icon("chevron", 20, 2)}</span>
+    </li>`;
+}
+
+/* 料理が1つもないときの表示 */
+function emptyStateHtml(key) {
+  return `
+    <div class="card empty-state">
+      ${emptyCapsulePicture(key)}
+      <h2>${MEAL_LABEL[key]}の料理がまだありません</h2>
+      <p>ここに入れた料理から、ガチャが${MEAL_LABEL[key]}を選びます</p>
+      <button type="button" class="btn btn--primary" data-add-first>${icon("plus", 20, 2.6)}最初の料理を追加</button>
     </div>`;
 }
 
-/* 料理リスト画面（食事タブ・一覧）と、ヘッダーの登録件数を描画する */
+/* 料理リスト画面（合計・食事タブ・一覧）を描画する */
 function renderDishList() {
-  const total = MEAL_KEYS.reduce((sum, k) => sum + store.D[k].length, 0);
-  $("dishCountBadge").textContent = `🍴 登録 ${total}品`;
+  // 「（全14品）」は途中で折り返さない（数字だけの値なので innerHTML でも安全）
+  $("dishTotal").innerHTML = `ガチャはこのリストから選びます<span class="nowrap">（全${countDishes(store.D)}品）</span>`;
 
-  $("mealTabs").innerHTML = MEAL_KEYS.map(
-    (k) => `
-      <button data-meal="${k}" class="${k === ui.mealTab ? "is-active" : ""}">
-        ${MEAL_EMOJI[k]} ${MEAL_LABEL[k]} <small>${store.D[k].length}</small>
-      </button>`,
-  ).join("");
+  renderKeepingFocus(
+    $("mealTabs"),
+    MEAL_KEYS.map(
+      (k) => `
+        <button type="button" class="meal-${k}" data-meal="${k}" data-focus="tab-${k}" aria-pressed="${k === ui.mealTab}">
+          ${mealPicture(k)}
+          <span>${MEAL_LABEL[k]}</span>
+          <span class="tab-count">${store.D[k].length}<span class="sr-only">品</span></span>
+        </button>`,
+    ).join(""),
+  );
 
-  const dishes = store.D[ui.mealTab];
+  const key = ui.mealTab;
+  const dishes = store.D[key];
   $("dishList").innerHTML = dishes.length
-    ? dishes.map(dishItemHtml).join("")
-    : `<div class="empty">まだ${MEAL_LABEL[ui.mealTab]}の料理がありません。<br>右下の＋から追加しましょう</div>`;
+    ? `<ul class="card dish-list meal-${key}" aria-label="${MEAL_LABEL[key]}の料理">${dishes.map(dishRowHtml).join("")}</ul>`
+    : emptyStateHtml(key);
+
+  $("fabLabel").textContent = `${MEAL_LABEL[key]}に追加`;
+  updateFab();
+}
+
+/* 右下の「＋ ○○に追加」は、料理リスト画面で、料理が1つ以上あるときだけ出す
+   （空のときは、真ん中の「最初の料理を追加」ボタンを使う） */
+function updateFab() {
+  $("fabRow").hidden = ui.tab !== "dishes" || !store.D[ui.mealTab].length;
 }
 
 /* ---------- 一覧の操作 ---------- */
@@ -45,105 +79,335 @@ $("mealTabs").onclick = (e) => {
   renderDishList();
 };
 
-/* ✏️ 編集 / 🗑️ 削除 */
+/* 行を押す → 編集 ／「最初の料理を追加」→ 追加 */
 $("dishList").onclick = (e) => {
   const btn = e.target.closest("button");
   if (!btn) return;
-  if (btn.dataset.edit !== undefined) openSheet(Number(btn.dataset.edit));
-  if (btn.dataset.delete !== undefined) {
-    store.D[ui.mealTab].splice(Number(btn.dataset.delete), 1);
-    saveStore();
-    renderDishList();
-    showToast("削除しました");
-  }
+  if (btn.dataset.edit !== undefined) openEditSheet(Number(btn.dataset.edit));
+  if (btn.hasAttribute("data-add-first")) openAddSheet();
 };
 
-/* ---------- 追加・編集シート ---------- */
+$("addFab").onclick = () => openAddSheet();
 
-/* シートを開く。index = -1 なら新規追加、0以上ならその番号の料理を編集 */
-function openSheet(index) {
-  ui.editIndex = index;
-  const isAdd = index < 0;
+/* ---------- 入力の確認（追加・編集で共通） ---------- */
 
-  // 追加：複数行の入力欄 / 編集：1行の入力欄
-  $("sheetMulti").hidden = !isAdd;
-  $("sheetName").hidden = isAdd;
-  $("sheetTitle").textContent = isAdd ? MEAL_LABEL[ui.mealTab] + "に料理を追加" : "料理を編集";
+/* 入力された料理を確かめて { n, u } の形で返す。直すところがあればエラーを出して null を返す。
+   ignoreIndex は編集中の料理の番号（自分自身を「もうあります」と言わないように） */
+function readDish(key, nameInput, urlInput, ignoreIndex = -1) {
+  const name = nameInput.value.trim().slice(0, MAX_NAME_LENGTH);
+  const url = normalizeUrl(urlInput.value);
 
-  if (isAdd) {
-    $("sheetMulti").value = "";
-    $("sheetUrl").value = "";
-  } else {
-    const dish = store.D[ui.mealTab][index];
-    $("sheetName").value = dish.n;
-    $("sheetUrl").value = dish.u || "";
+  let nameError = "";
+  if (!name) nameError = "料理名を入力してください";
+  else if (store.D[key].some((d, i) => i !== ignoreIndex && d.n === name)) {
+    nameError = `「${name}」は${MEAL_LABEL[key]}にもうあります`;
   }
+  const urlError = url === null ? "URLの形になっていません（例：https://example.com/curry）" : "";
 
-  $("sheetNote").innerHTML = isAdd
-    ? "複数追加は改行で区切ります。<br>「料理名 URL」の形式でもOKです。（URL欄は1件のときだけ使われます）"
-    : "";
-  $("sheet").hidden = false;
+  setFieldError(nameInput, nameError);
+  setFieldError(urlInput, urlError);
+  if (nameError || urlError) {
+    (nameError ? nameInput : urlInput).focus();
+    return null;
+  }
+  return url ? { n: name, u: url } : { n: name };
 }
 
-/* シートを閉じる */
-const closeSheet = () => ($("sheet").hidden = true);
-
-/* 追加モード：入力を料理のリストにして登録する。登録できた件数を返す */
-function addDishesFromSheet(list, urlField) {
-  const lines = $("sheetMulti")
-    .value.split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  let added = 0;
-  for (const line of lines) {
-    let name = line;
-    let url = "";
-    const match = line.match(/^(.*?)\s+(https?:\/\/\S+)$/); // 「料理名 URL」形式
-    if (match) {
-      name = match[1];
-      url = match[2];
-    } else if (lines.length === 1) {
-      url = urlField; // 1件だけのときは、URL欄の値を使う
-    }
-    name = name.slice(0, MAX_NAME_LENGTH);
-    if (name && !list.some((d) => d.n === name)) {
-      list.push(url ? { n: name, u: url } : { n: name });
-      added++;
-    }
-  }
-  return added;
+/* URLを入力し終わったら、整えた形にして見せる（https:// の付け忘れ・前後の余分な文字を直す） */
+function tidyUrlInput(input) {
+  const url = normalizeUrl(input.value);
+  if (url) input.value = url;
 }
 
-/* 保存ボタン：入力チェック → 追加（複数行OK）または更新 */
-function saveSheet() {
-  const url = $("sheetUrl").value.trim();
-  if (url && !isHttpUrl(url)) {
-    return showToast("URLは http:// か https:// で始まる形式にしてください");
-  }
-  const list = store.D[ui.mealTab];
+/* ---------- 追加シート ----------
+   1品ずつ「追加」していき、追加した料理はシートの下に並ぶ（× で取り消せる）。
+   入力途中の文字は、シートを閉じても消えない */
 
-  if (ui.editIndex >= 0) {
-    // --- 編集 ---
-    const name = $("sheetName").value.trim().slice(0, MAX_NAME_LENGTH);
-    if (!name) return showToast("料理名を入力してください");
-    const duplicated = list.some((d, i) => i !== ui.editIndex && d.n === name);
-    if (duplicated) return showToast("同じ名前の料理がすでにあります");
-    list[ui.editIndex] = url ? { n: name, u: url } : { n: name };
-    showToast("更新しました");
-  } else {
-    // --- 新規追加 ---
-    const added = addDishesFromSheet(list, url);
-    if (!added) return showToast("追加できる料理がありません（空欄または重複）");
-    showToast(`${added}件追加しました`);
-  }
-
-  saveStore();
+function openAddSheet(meal = ui.mealTab) {
+  ui.addMeal = meal;
+  ui.mealTab = meal; // 後ろの一覧も同じ食事にする
+  ui.addedNow = [];
+  showAddUrl(Boolean($("addUrl").value));
+  setFieldError($("addName"), "");
+  setFieldError($("addUrl"), "");
+  renderAddSheet();
   renderDishList();
-  closeSheet();
+  openSheet($("addSheet"));
+  saveDraft();
 }
 
-$("sheetCancel").onclick = closeSheet;
-$("sheetBackdrop").onclick = closeSheet; // 暗い背景をタップしても閉じる
-$("addFab").onclick = () => openSheet(-1);
-$("sheetSave").onclick = saveSheet;
+/* 入力途中の文字を保存する。スマホは裏にあるアプリを予告なく終わらせることがあるので、
+   1文字ごとに保存しておき、次に開いたときに続きから入力できるようにする */
+function saveDraft() {
+  const n = $("addName").value;
+  const u = $("addUrl").value;
+  const draft = n || u ? { k: ui.addMeal, n, u, open: $("addSheet").open } : undefined;
+  if (JSON.stringify(draft) === JSON.stringify(store.draft)) return;
+  store.draft = draft;
+  saveStore();
+}
+$("addSheet").addEventListener("close", saveDraft);
+
+/* URL欄を出す／しまう。出しているときは、料理名の改行キーを「次へ」にする */
+function showAddUrl(show) {
+  $("addUrlToggle").hidden = show;
+  $("addUrlField").hidden = !show;
+  $("addName").enterKeyHint = show ? "next" : "done";
+}
+
+/* 入力中の料理名に合う絵を見せる（まだ何も入力していなければ「？」のカプセル）。
+   絵が変わらないときは描き直さない（1文字ごとに弾まないように） */
+function showNamePicture(box, key, name) {
+  const art = name.trim() ? dishArtName(name) + /卵|玉子|たまご|目玉|エッグ|納豆/.test(name) : "";
+  const now = key + art;
+  if (box.dataset.now === now) return;
+  const isNew = Boolean(box.dataset.now);
+  box.dataset.now = now;
+  box.classList.remove("meal-b", "meal-l", "meal-d", "is-new-pic");
+  box.innerHTML = art ? dishPicture(name) : capsulePicture(key);
+  void box.offsetWidth; // 続けて変わったときも、動きを最初からやり直す
+  box.classList.add(`meal-${key}`);
+  if (isNew) box.classList.add("is-new-pic");
+}
+
+/* 追加先のボタンと、この画面で追加した料理の一覧を描画する */
+function renderAddSheet() {
+  renderKeepingFocus(
+    $("addMealPicker"),
+    MEAL_KEYS.map(
+      (k) => `
+        <button type="button" class="meal-${k}" data-meal="${k}" data-focus="pick-${k}" aria-pressed="${k === ui.addMeal}">
+          ${mealPicture(k)}${MEAL_LABEL[k]}
+        </button>`,
+    ).join(""),
+  );
+
+  showNamePicture($("addPic"), ui.addMeal, $("addName").value);
+
+  const added = ui.addedNow;
+  $("addedBox").hidden = !added.length;
+  $("addedTitle").textContent = `この画面で追加した料理（${added.length}品）`;
+  $("addedList").innerHTML = added
+    .map(
+      (a, i) => `
+        <li class="meal-${a.k}">
+          ${dishPicture(a.n)}
+          <span class="added-name">${escapeHtml(a.n)}</span>
+          <span class="added-meal">${MEAL_LABEL[a.k]}</span>
+          <button type="button" class="added-remove" data-remove="${i}"
+                  aria-label="「${escapeHtml(a.n)}」の追加を取り消す">${icon("x")}</button>
+        </li>`,
+    )
+    .reverse() // 新しく追加したものを上に出す
+    .join("");
+}
+
+/* 追加先を選ぶ。後ろの一覧も同じ食事に切り替える */
+$("addMealPicker").onclick = (e) => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  ui.addMeal = btn.dataset.meal;
+  ui.mealTab = ui.addMeal;
+  setFieldError($("addName"), "");
+  renderAddSheet();
+  renderDishList();
+  saveDraft();
+};
+
+/* 入力欄を空にする */
+function clearAddInputs() {
+  $("addName").value = "";
+  $("addUrl").value = "";
+  saveDraft();
+}
+
+/* 入力された料理を追加する。追加できたら true、エラーなら false */
+function addDishFromInput() {
+  const key = ui.addMeal;
+  const dish = readDish(key, $("addName"), $("addUrl"));
+  if (!dish) return false;
+
+  store.D[key].push(dish);
+  saveStore();
+  ui.addedNow.push({ k: key, n: dish.n });
+  clearAddInputs();
+  renderAddSheet();
+  refreshDishViews();
+  announce(`「${dish.n}」を${MEAL_LABEL[key]}に追加しました`);
+  return true;
+}
+
+/* 「追加」ボタン（またはキーボードの改行）：追加して、続けて入力できるようにする */
+$("addForm").onsubmit = (e) => {
+  e.preventDefault();
+  if (addDishFromInput()) $("addName").focus();
+};
+
+/* URL欄を出しているときは、料理名の改行キーでURL欄へ進む（URLを入れる前に追加されてしまわないように）。
+   日本語の変換を確定する改行（isComposing・229）では進まない */
+$("addName").onkeydown = (e) => {
+  if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || $("addUrlField").hidden) return;
+  e.preventDefault();
+  $("addUrl").focus();
+};
+
+/* 「完了」：入力途中の料理があれば追加してから閉じる。
+   すでにリストにある料理なら、入力を消してそのまま閉じる（何も失われないので）。
+   URLの形が違うなど、直せば追加できるときは閉じずにエラーを見せる */
+$("addDone").onclick = () => {
+  const name = $("addName").value.trim().slice(0, MAX_NAME_LENGTH);
+  if (store.D[ui.addMeal].some((d) => d.n === name)) clearAddInputs();
+  else if (name && !addDishFromInput()) return;
+  closeSheet($("addSheet"));
+};
+
+/* 入力し直したら、エラーを消して、下書きを保存する */
+for (const input of [$("addName"), $("addUrl")]) {
+  input.oninput = () => {
+    setFieldError(input, "");
+    showNamePicture($("addPic"), ui.addMeal, $("addName").value);
+    saveDraft();
+  };
+}
+$("addUrl").onchange = () => {
+  tidyUrlInput($("addUrl"));
+  saveDraft();
+};
+
+/* 「＋ レシピのURLを付ける」→ URL欄を出す */
+$("addUrlToggle").onclick = () => {
+  showAddUrl(true);
+  $("addUrl").focus();
+};
+
+/* 追加した料理の × ：追加を取り消す */
+$("addedList").onclick = (e) => {
+  const btn = e.target.closest("button[data-remove]");
+  if (!btn) return;
+  const index = Number(btn.dataset.remove);
+  const item = ui.addedNow[index];
+  const list = store.D[item.k];
+  const at = list.findIndex((d) => d.n === item.n);
+  if (at >= 0) list.splice(at, 1);
+  ui.addedNow.splice(index, 1);
+  saveStore();
+  renderAddSheet();
+  refreshDishViews();
+  announce(`「${item.n}」の追加を取り消しました`);
+  $("addTitle").focus({ preventScroll: true }); // 押したボタンが消えるので、見出しに移す
+};
+
+/* ---------- 編集シート ---------- */
+
+/* 料理リストの index 番目の料理を編集する。typed を渡すと、書きかけの内容 { n, u } から続ける */
+function openEditSheet(index, typed) {
+  const key = ui.mealTab;
+  const dish = store.D[key][index];
+  ui.editing = { key, index };
+
+  $("editHead").className = `sheet-head meal-${key}`;
+  $("editMeal").textContent = MEAL_LABEL[key];
+  $("editName").value = typed ? typed.n : dish.n;
+  $("editUrl").value = typed ? typed.u : dish.u || "";
+  showNamePicture($("editIcon"), key, $("editName").value);
+  setFieldError($("editName"), "");
+  setFieldError($("editUrl"), "");
+  updateEditUrlOpen();
+  openSheet($("editSheet"));
+}
+
+/* 編集シートに、いま入力されている内容 */
+const typedInEdit = () => ({ n: $("editName").value, u: $("editUrl").value });
+
+/* その内容が、元の料理から変わっているか */
+function isEditChanged() {
+  const dish = store.D[ui.editing.key][ui.editing.index];
+  const typed = typedInEdit();
+  return typed.n !== dish.n || typed.u !== (dish.u || "");
+}
+
+/* 書きかけの内容 typed から、編集を続ける */
+function resumeEdit({ key, index, typed }) {
+  ui.mealTab = key;
+  renderDishList();
+  openEditSheet(index, typed);
+}
+
+/* URL欄が正しい形のときだけ、横に「開く」を出す */
+function updateEditUrlOpen() {
+  const url = $("editUrl").value.trim();
+  const link = $("editUrlOpen");
+  link.hidden = !isHttpUrl(url);
+  if (!link.hidden) link.href = url;
+}
+
+$("editName").oninput = () => {
+  setFieldError($("editName"), "");
+  showNamePicture($("editIcon"), ui.editing.key, $("editName").value);
+};
+$("editUrl").oninput = () => {
+  setFieldError($("editUrl"), "");
+  updateEditUrlOpen();
+};
+$("editUrl").onchange = () => {
+  tidyUrlInput($("editUrl"));
+  updateEditUrlOpen();
+};
+
+/* 編集を終えて閉じる（保存・キャンセル・削除） */
+function finishEdit() {
+  ui.editing = null;
+  closeSheet($("editSheet"));
+}
+
+/* 保存：入力を確かめてから更新する */
+$("editForm").onsubmit = (e) => {
+  e.preventDefault();
+  const { key, index } = ui.editing;
+  const old = store.D[key][index];
+  const dish = readDish(key, $("editName"), $("editUrl"), index);
+  if (!dish) return;
+
+  store.D[key][index] = dish;
+  // 今日の献立に出ている料理なら、そちらの名前も新しくする
+  if (store.last[key] === old.n) store.last[key] = dish.n;
+  for (const shown of [ui.result, ui.previous || {}]) {
+    if (shown[key]?.n === old.n) shown[key] = dish;
+  }
+  saveToday();
+  finishEdit();
+  refreshDishViews();
+  announce(`「${dish.n}」を保存しました`);
+};
+
+$("editCancel").onclick = finishEdit;
+
+/* 保存せずに閉じたとき（外側のタップ・下へのスワイプ・戻る操作）：
+   書きかえた内容があれば捨てずに、お知らせから編集に戻れるようにする */
+$("editSheet").addEventListener("close", () => {
+  if (!ui.editing || $("editSheet").open) return; // 保存・キャンセル・削除で閉じたとき／もう次の料理を開いているとき
+  const editing = { ...ui.editing, typed: typedInEdit() };
+  const changed = isEditChanged();
+  ui.editing = null;
+  if (!changed) return;
+  const { n } = store.D[editing.key][editing.index];
+  showSnack(`「${n}」の変更は保存していません`, () => resumeEdit(editing), "編集に戻る");
+});
+
+/* 削除：確認は出さずにすぐ消し、お知らせの「元に戻す」で取り消せるようにする */
+$("editDelete").onclick = () => {
+  const { key, index } = ui.editing;
+  const [removed] = store.D[key].splice(index, 1);
+  saveStore();
+  finishEdit();
+  refreshDishViews();
+
+  showSnack(`「${removed.n}」を削除しました`, () => {
+    // 元の位置に戻す（消した後に同じ名前を入れ直していたら、重ねない）
+    if (!store.D[key].some((d) => d.n === removed.n)) store.D[key].splice(index, 0, removed);
+    ui.mealTab = key;
+    saveStore();
+    refreshDishViews();
+    showSnack(`「${removed.n}」を戻しました`);
+  });
+};
