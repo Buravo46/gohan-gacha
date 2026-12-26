@@ -1,5 +1,5 @@
 /* =====================================================
-   dishes.css ― 料理リスト画面と、追加・編集シート
+   dishes.css ― 料理リスト画面と、追加・編集・メモのシート
    ===================================================== */
 
 .view--dishes {
@@ -15,7 +15,7 @@
 }
 
 /* ---------- 料理の一覧 ----------
-   行全体が「編集」ボタン。レシピのリンクだけは、その上に重ねて別に押せる */
+   行全体が「編集」ボタン。「メモ」「レシピ」だけは、その上に重ねて別に押せる */
 .dish-list {
   margin: 0;
   padding: 0;
@@ -141,7 +141,7 @@
   flex: none;
   min-width: 76px;
 }
-.url-toggle {   /* 「＋ レシピのURLを付ける」 */
+.field-toggle {   /* 「＋ 個人メモを付ける」「＋ レシピのURLを付ける」 */
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
@@ -153,8 +153,21 @@
   font-size: var(--font-body);
   font-weight: 700;
 }
-.url-field {
+.extra-field {
   margin-top: var(--space-sm); /* 料理名の欄とは別の組なので、間を広くとる */
+}
+
+/* 個人メモの入力欄。対応ブラウザでは書いた行数に合わせて伸び、長くなったら欄の中でスクロールする */
+.memo-input {
+  display: block;
+  max-height: 45vh;
+  padding-block: var(--space-md);
+  line-height: 1.6;
+  resize: none;
+  field-sizing: content;
+}
+@supports (field-sizing: content) {
+  .memo-input { min-height: calc(5lh + 2 * var(--space-md)); }
 }
 
 /* この画面で追加した料理 */
@@ -249,4 +262,25 @@
   color: var(--error);
   font-size: var(--font-body);
   font-weight: 700;
+}
+
+/* ---------- メモの画面 ----------
+   台所に置いて少し離れても読めるように、本文より大きい文字にする */
+.memo-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-heading);
+  font-weight: 500;
+  line-height: 1.5;
+}
+.memo-lines li {
+  padding: var(--space-md) 0;
+  white-space: pre-wrap; /* 行の中の字下げや空白も、書いたとおりに見せる */
+}
+.memo-lines li + li {
+  border-top: 1px solid var(--hairline);
+}
+.memo-lines .is-apart {   /* メモに空行があったところ */
+  margin-top: var(--space-xl);
 }

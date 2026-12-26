@@ -3,13 +3,13 @@
    ===================================================== */
 
 /* ---------- 保存されるデータ（localStorage） ----------
-   store.D    : 食事ごとの料理   { b:[{n:"料理名", u:"URL(任意)"}], l:[…], d:[…] }
+   store.D    : 食事ごとの料理   { b:[{n:"料理名", u:"URL(任意)", m:"個人メモ(任意)"}], l:[…], d:[…] }
    store.last : 前回出た料理名   { b:"…", … }  → 同じ料理が続けて出にくくする
    store.ON   : 食べる食事       { b:1, l:1, d:1 }  （0 = 食べない）
-   store.today: 今日の献立       { day:"2026-12-24", r:{ b:{n,u}, … }, lock:{ b:true, … } }
+   store.today: 今日の献立       { day:"2026-12-24", r:{ b:{n,u,m}, … }, lock:{ b:true, … } }
                                  → アプリを開き直しても残る。日付が変わったら使わない
    store.hist : 最近の献立       [{ t:時刻, r:{ b:"料理名"|null, … } }]  1日1行、新しい順
-   store.draft: 追加シートの入力途中の文字  { k:"b", n:"料理名", u:"URL", open:シートを開いていたか }
+   store.draft: 追加シートの入力途中の文字  { k:"b", n:"料理名", m:"メモ", u:"URL", open:シートを開いていたか }
    store.th   : テーマカラー番号（未選択なら undefined = オレンジ）
    store.mode : 画面の色 "auto"（端末に合わせる）| "light" | "dark"（未選択なら自動）
    store.large: 1 = 大きい文字（約30%拡大）/ 0または未設定 = ふつう */
@@ -22,9 +22,9 @@ let store = {
 
 /* ---------- 画面の状態（result と locked は store.today にも保存する） ----------
    day      : 画面に出している献立の日付  "2026-12-24"
-   result   : 今日の結果       { b:{n,u}, … }（まだなら n が "？"）
+   result   : 今日の結果       { b:{n,u,m}, … }（まだなら n が "？"）
    locked   : 固定中の食事     { b:true, … }
-   previous : 引き直す前の結果  { b:{n,u}, … }（「元に戻す」用。引き直した食事だけ入る。なければ null）
+   previous : 引き直す前の結果  { b:{n,u,m}, … }（「元に戻す」用。引き直した食事だけ入る。なければ null）
    tab      : 表示中の画面     "gacha" | "dishes" | "settings"
    scroll   : 画面ごとのスクロール位置（戻ってきたときに続きから見られるように）
    mealTab  : 料理リストで選んでいる食事
@@ -33,7 +33,8 @@ let store = {
    opening  : 結果が出た直後の食事（カプセルが開く）
    addMeal  : 追加シートで選んでいる追加先
    addedNow : 追加シートを開いてから追加した料理 [{k:"b", n:"料理名"}]
-   editing  : 編集シートで開いている料理 { key:"b", index:0 }（閉じているときは null） */
+   editing  : 編集シートで開いている料理 { key:"b", index:0, fromMemo:メモの画面から開いたか }（閉じているときは null）
+   memo     : メモの画面で開いている料理 { key:"b", n:"料理名" }（閉じているときは null） */
 const ui = {
   day: "",
   result: {},
@@ -48,6 +49,7 @@ const ui = {
   addMeal: "b",
   addedNow: [],
   editing: null,
+  memo: null,
 };
 
 /* 保存する。保存できない環境でもアプリは動かし、何が起きていて、どうすればよいかを画面に出す */

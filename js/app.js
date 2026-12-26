@@ -89,18 +89,18 @@ window.addEventListener("popstate", () => {
 /* ---------- 離れて戻ったときに、続きから使えるようにする ----------
    スマホは、裏にあるアプリを予告なく終わらせることがある。次に開いたとき、離れる前の状態に戻す。
    ・どの画面にいたか、どのシートを開いていたか … ブラウザの履歴（history.state）に入っている
-   ・スクロール位置と、編集シートの書きかけ ……… 離れた時点で、下の rememberScreen で保存する
+   ・スクロール位置、編集シートの書きかけ、見ていたメモ … 離れた時点で、下の rememberScreen で保存する
    ・追加シートの書きかけ ……………………………… 1文字ごとに保存している（js/dishes.js の saveDraft） */
 const SCREEN_KEY = STORAGE_KEY + "-screen";
 
 function rememberScreen() {
   let editing = null;
   if (ui.editing) {
-    const { key, index } = ui.editing;
-    editing = { key, index, was: store.D[key][index].n, typed: typedInEdit(), changed: isEditChanged() };
+    const { key, index, fromMemo } = ui.editing;
+    editing = { key, index, fromMemo, was: store.D[key][index].n, typed: typedInEdit(), changed: isEditChanged() };
   }
   try {
-    localStorage.setItem(SCREEN_KEY, JSON.stringify({ meal: ui.mealTab, y: scrollY, editing }));
+    localStorage.setItem(SCREEN_KEY, JSON.stringify({ meal: ui.mealTab, y: scrollY, editing, memo: ui.memo }));
   } catch (e) {
     /* 保存できない環境では、画面の先頭から始まるだけ */
   }
@@ -116,11 +116,12 @@ function rememberedScreen() {
 
 function restoreScreen() {
   const state = history.state;
-  const { meal, y, editing } = rememberedScreen();
+  const { meal, y, editing, memo } = rememberedScreen();
   const canEdit = editing && store.D[editing.key][editing.index]?.n === editing.was;
   const draft = store.draft;
   if (draft) {
     $("addName").value = draft.n;
+    $("addMemo").value = draft.m || "";
     $("addUrl").value = draft.u;
   }
 
@@ -145,6 +146,10 @@ function restoreScreen() {
   scrollTo(0, y || 0);
   if (state.sheet === "addSheet") openAddSheet(draft?.k);
   else if (state.sheet === "editSheet" && canEdit) resumeEdit(editing);
+  else if (state.sheet === "memoSheet" && memo) {
+    const dish = store.D[memo.key].find((d) => d.n === memo.n);
+    if (dish?.m) openMemoSheet(memo.key, dish);
+  }
   syncHistory(); // 続きから始められないシート（CSVの読み込みなど）の分を片付ける
 }
 
@@ -173,7 +178,9 @@ document.addEventListener("click", (e) => {
   if (!link) return;
   const message = navigator.onLine ? "" : "通信がないため、レシピのページを開けません";
   if (message) e.preventDefault();
-  if (link === $("editUrlOpen")) setFieldError($("editUrl"), message); // お知らせはシートの後ろに隠れるので、欄の下に出す
+  // お知らせはシートの後ろに隠れるので、シートの中のリンクは、その場所に出す
+  if (link === $("editUrlOpen")) setFieldError($("editUrl"), message);
+  else if (link === $("memoRecipe")) setFieldError(link, message);
   else if (message) showSnack(message);
 });
 

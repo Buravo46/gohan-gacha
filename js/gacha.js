@@ -8,7 +8,7 @@ const isDrawn = (key) => ui.result[key].n !== UNDRAWN;
 /* ガチャボタンで抽選する食事（「食べる」で、固定していなくて、料理が1つ以上あるもの） */
 const drawTargets = () => MEAL_KEYS.filter((k) => store.ON[k] && !ui.locked[k] && store.D[k].length);
 
-/* 画面に出す結果。レシピのURLは料理リストのいまの内容を使う（決まった後にURLを付けても、すぐ反映される） */
+/* 画面に出す結果。メモとレシピのURLは料理リストのいまの内容を使う（決まった後に付けても、すぐ反映される） */
 const resultDish = (key) =>
   store.D[key].find((d) => d.n === ui.result[key].n) || ui.result[key];
 
@@ -141,7 +141,7 @@ function mealCardHtml(key) {
   const classes = ["meal-card", `meal-${key}`];
   if (!on) classes.push("is-off");
   if (dish && locked) classes.push("is-locked");
-  if (dish?.u) classes.push("has-recipe");
+  if (dish?.m || dish?.u) classes.push("has-link");
   if (isSpinning) classes.push("is-spinning");
   if (isOpening) classes.push("is-popping");
   const order = Math.max(ui.spinning.indexOf(key), ui.opening.indexOf(key), 0); // 演出の順番（朝 → 昼 → 夕）
@@ -153,14 +153,14 @@ function mealCardHtml(key) {
   if (isSpinning) {
     body = `<p class="meal-name" aria-hidden="true"></p><div class="meal-actions"></div>`;
   } else if (dish) {
-    // 結果：料理名、レシピ、その下に固定／引き直し
+    // 結果：料理名、メモ・レシピ、その下に固定／引き直し
     const redraw = locked || !count
       ? ""
       : `<button type="button" data-redraw="${key}" data-focus="redraw-${key}"
                  aria-label="${MEAL_LABEL[key]}だけ引き直す">${icon("redraw")}引き直す</button>`;
     body = `
       <p class="meal-name">${escapeHtml(dish.n)}</p>
-      ${dish.u ? recipeLinkHtml(dish) : ""}
+      ${dishLinkHtml(dish, key)}
       <div class="meal-actions button-row">
         <button type="button" data-lock="${key}" data-focus="lock-${key}" aria-pressed="${locked}">
           ${icon(locked ? "lock" : "unlock")}${locked ? "固定中" : "固定する"}
@@ -310,7 +310,7 @@ function launchConfetti(keys) {
 
 /* ---------- 操作 ---------- */
 
-/* カード内のボタン：固定／引き直す／料理を追加 */
+/* カード内のボタン：固定／引き直す／メモ／料理を追加 */
 $("mealCards").onclick = (e) => {
   const btn = e.target.closest("button");
   if (!btn || ui.busy) return;
@@ -320,6 +320,7 @@ $("mealCards").onclick = (e) => {
     renderGacha();
   }
   if (btn.dataset.redraw) drawGacha(btn.dataset.redraw);
+  if (btn.dataset.memo) openMemoSheet(btn.dataset.memo, resultDish(btn.dataset.memo));
   if (btn.dataset.add) openAddSheet(btn.dataset.add);
 };
 

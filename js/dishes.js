@@ -1,5 +1,5 @@
 /* =====================================================
-   dishes.js ― 料理リスト画面と、追加・編集シート
+   dishes.js ― 料理リスト画面と、追加・編集・メモのシート
    ===================================================== */
 
 /* 料理を変えたときに、関係する画面をまとめて描き直す
@@ -20,7 +20,7 @@ function dishRowHtml(dish, index) {
       <button type="button" class="dish-edit" data-edit="${index}" aria-label="「${name}」を編集"></button>
       ${dishPicture(dish.n)}
       <span class="dish-name">${name}</span>
-      ${dish.u ? recipeLinkHtml(dish) : ""}
+      ${dishLinkHtml(dish, index)}
       <span class="dish-chevron">${icon("chevron", 20, 2)}</span>
     </li>`;
 }
@@ -79,11 +79,12 @@ $("mealTabs").onclick = (e) => {
   renderDishList();
 };
 
-/* 行を押す → 編集 ／「最初の料理を追加」→ 追加 */
+/* 行を押す → 編集 ／「メモ」→ メモを見る ／「最初の料理を追加」→ 追加 */
 $("dishList").onclick = (e) => {
   const btn = e.target.closest("button");
   if (!btn) return;
   if (btn.dataset.edit !== undefined) openEditSheet(Number(btn.dataset.edit));
+  if (btn.dataset.memo !== undefined) openMemoSheet(ui.mealTab, store.D[ui.mealTab][btn.dataset.memo]);
   if (btn.hasAttribute("data-add-first")) openAddSheet();
 };
 
@@ -91,11 +92,12 @@ $("addFab").onclick = () => openAddSheet();
 
 /* ---------- 入力の確認（追加・編集で共通） ---------- */
 
-/* 入力された料理を確かめて { n, u } の形で返す。直すところがあればエラーを出して null を返す。
+/* 入力された料理を確かめて { n, u, m } の形で返す（URLとメモは、空なら付けない）。直すところがあればエラーを出して null を返す。
    ignoreIndex は編集中の料理の番号（自分自身を「もうあります」と言わないように） */
-function readDish(key, nameInput, urlInput, ignoreIndex = -1) {
+function readDish(key, nameInput, memoInput, urlInput, ignoreIndex = -1) {
   const name = nameInput.value.trim().slice(0, MAX_NAME_LENGTH);
   const url = normalizeUrl(urlInput.value);
+  const memo = tidyMemo(memoInput.value);
 
   let nameError = "";
   if (!name) nameError = "料理名を入力してください";
@@ -110,7 +112,7 @@ function readDish(key, nameInput, urlInput, ignoreIndex = -1) {
     (nameError ? nameInput : urlInput).focus();
     return null;
   }
-  return url ? { n: name, u: url } : { n: name };
+  return { n: name, ...(url && { u: url }), ...(memo && { m: memo }) };
 }
 
 /* URLを入力し終わったら、整えた形にして見せる（https:// の付け忘れ・前後の余分な文字を直す） */
@@ -127,7 +129,8 @@ function openAddSheet(meal = ui.mealTab) {
   ui.addMeal = meal;
   ui.mealTab = meal; // 後ろの一覧も同じ食事にする
   ui.addedNow = [];
-  showAddUrl(Boolean($("addUrl").value));
+  showAddField("addMemo", Boolean($("addMemo").value));
+  showAddField("addUrl", Boolean($("addUrl").value));
   setFieldError($("addName"), "");
   setFieldError($("addUrl"), "");
   renderAddSheet();
@@ -140,20 +143,24 @@ function openAddSheet(meal = ui.mealTab) {
    1文字ごとに保存しておき、次に開いたときに続きから入力できるようにする */
 function saveDraft() {
   const n = $("addName").value;
+  const m = $("addMemo").value;
   const u = $("addUrl").value;
-  const draft = n || u ? { k: ui.addMeal, n, u, open: $("addSheet").open } : undefined;
+  const draft = n || m || u ? { k: ui.addMeal, n, m, u, open: $("addSheet").open } : undefined;
   if (JSON.stringify(draft) === JSON.stringify(store.draft)) return;
   store.draft = draft;
   saveStore();
 }
 $("addSheet").addEventListener("close", saveDraft);
 
-/* URL欄を出す／しまう。出しているときは、料理名の改行キーを「次へ」にする */
-function showAddUrl(show) {
-  $("addUrlToggle").hidden = show;
-  $("addUrlField").hidden = !show;
-  $("addName").enterKeyHint = show ? "next" : "done";
+/* メモ欄（addMemo）・URL欄（addUrl）を出す／しまう。出しているときは、料理名の改行キーを「次へ」にする */
+function showAddField(id, show) {
+  $(id + "Toggle").hidden = show;
+  $(id + "Field").hidden = !show;
+  $("addName").enterKeyHint = nextAddField() ? "next" : "done";
 }
+
+/* 料理名の次に入力する欄（出している方。どちらも出していなければ undefined） */
+const nextAddField = () => ["addMemo", "addUrl"].filter((id) => !$(id + "Field").hidden).map($)[0];
 
 /* 入力中の料理名に合う絵を見せる（まだ何も入力していなければ「？」のカプセル）。
    絵が変わらないときは描き直さない（1文字ごとに弾まないように） */
@@ -217,6 +224,7 @@ $("addMealPicker").onclick = (e) => {
 /* 入力欄を空にする */
 function clearAddInputs() {
   $("addName").value = "";
+  $("addMemo").value = "";
   $("addUrl").value = "";
   saveDraft();
 }
@@ -224,7 +232,7 @@ function clearAddInputs() {
 /* 入力された料理を追加する。追加できたら true、エラーなら false */
 function addDishFromInput() {
   const key = ui.addMeal;
-  const dish = readDish(key, $("addName"), $("addUrl"));
+  const dish = readDish(key, $("addName"), $("addMemo"), $("addUrl"));
   if (!dish) return false;
 
   store.D[key].push(dish);
@@ -243,20 +251,21 @@ $("addForm").onsubmit = (e) => {
   if (addDishFromInput()) $("addName").focus();
 };
 
-/* URL欄を出しているときは、料理名の改行キーでURL欄へ進む（URLを入れる前に追加されてしまわないように）。
+/* メモ欄・URL欄を出しているときは、料理名の改行キーでその欄へ進む（書く前に追加されてしまわないように）。
    日本語の変換を確定する改行（isComposing・229）では進まない */
 $("addName").onkeydown = (e) => {
-  if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || $("addUrlField").hidden) return;
+  if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || !nextAddField()) return;
   e.preventDefault();
-  $("addUrl").focus();
+  nextAddField().focus();
 };
 
 /* 「完了」：入力途中の料理があれば追加してから閉じる。
-   すでにリストにある料理なら、入力を消してそのまま閉じる（何も失われないので）。
+   すでにリストにある料理で、メモもURLも書いていなければ、入力を消してそのまま閉じる（何も失われないので）。
    URLの形が違うなど、直せば追加できるときは閉じずにエラーを見せる */
 $("addDone").onclick = () => {
   const name = $("addName").value.trim().slice(0, MAX_NAME_LENGTH);
-  if (store.D[ui.addMeal].some((d) => d.n === name)) clearAddInputs();
+  const onlyName = !$("addMemo").value.trim() && !$("addUrl").value.trim();
+  if (onlyName && store.D[ui.addMeal].some((d) => d.n === name)) clearAddInputs();
   else if (name && !addDishFromInput()) return;
   closeSheet($("addSheet"));
 };
@@ -269,16 +278,19 @@ for (const input of [$("addName"), $("addUrl")]) {
     saveDraft();
   };
 }
+$("addMemo").oninput = saveDraft;
 $("addUrl").onchange = () => {
   tidyUrlInput($("addUrl"));
   saveDraft();
 };
 
-/* 「＋ レシピのURLを付ける」→ URL欄を出す */
-$("addUrlToggle").onclick = () => {
-  showAddUrl(true);
-  $("addUrl").focus();
-};
+/* 「＋ 個人メモを付ける」「＋ レシピのURLを付ける」→ その欄を出す */
+for (const id of ["addMemo", "addUrl"]) {
+  $(id + "Toggle").onclick = () => {
+    showAddField(id, true);
+    $(id).focus();
+  };
+}
 
 /* 追加した料理の × ：追加を取り消す */
 $("addedList").onclick = (e) => {
@@ -299,15 +311,18 @@ $("addedList").onclick = (e) => {
 
 /* ---------- 編集シート ---------- */
 
-/* 料理リストの index 番目の料理を編集する。typed を渡すと、書きかけの内容 { n, u } から続ける */
-function openEditSheet(index, typed) {
+/* 料理リストの index 番目の料理を編集する。
+   typed を渡すと、書きかけの内容 { n, m, u } から続ける。
+   fromMemo が true なら、保存・キャンセルの後にメモの画面へ戻る */
+function openEditSheet(index, typed, fromMemo = false) {
   const key = ui.mealTab;
   const dish = store.D[key][index];
-  ui.editing = { key, index };
+  ui.editing = { key, index, fromMemo };
 
   $("editHead").className = `sheet-head meal-${key}`;
   $("editMeal").textContent = MEAL_LABEL[key];
   $("editName").value = typed ? typed.n : dish.n;
+  $("editMemo").value = (typed ? typed.m : dish.m) || "";
   $("editUrl").value = typed ? typed.u : dish.u || "";
   showNamePicture($("editIcon"), key, $("editName").value);
   setFieldError($("editName"), "");
@@ -317,20 +332,20 @@ function openEditSheet(index, typed) {
 }
 
 /* 編集シートに、いま入力されている内容 */
-const typedInEdit = () => ({ n: $("editName").value, u: $("editUrl").value });
+const typedInEdit = () => ({ n: $("editName").value, m: $("editMemo").value, u: $("editUrl").value });
 
 /* その内容が、元の料理から変わっているか */
 function isEditChanged() {
   const dish = store.D[ui.editing.key][ui.editing.index];
   const typed = typedInEdit();
-  return typed.n !== dish.n || typed.u !== (dish.u || "");
+  return typed.n !== dish.n || typed.m !== (dish.m || "") || typed.u !== (dish.u || "");
 }
 
 /* 書きかけの内容 typed から、編集を続ける */
-function resumeEdit({ key, index, typed }) {
+function resumeEdit({ key, index, typed, fromMemo }) {
   ui.mealTab = key;
   renderDishList();
-  openEditSheet(index, typed);
+  openEditSheet(index, typed, fromMemo);
 }
 
 /* URL欄が正しい形のときだけ、横に「開く」を出す */
@@ -354,10 +369,18 @@ $("editUrl").onchange = () => {
   updateEditUrlOpen();
 };
 
-/* 編集を終えて閉じる（保存・キャンセル・削除） */
-function finishEdit() {
+/* 編集を終えて閉じる（保存・キャンセル・削除）。
+   メモの画面から来ていたら、そこへ戻る（料理やメモを消したときは戻らない） */
+function finishEdit(deleted) {
+  const { key, index, fromMemo } = ui.editing;
   ui.editing = null;
-  closeSheet($("editSheet"));
+  const dish = store.D[key][index];
+  if (fromMemo && !deleted && dish.m) {
+    $("editSheet").close(); // 続けて次のシートを開くので、履歴は openSheet がまとめて合わせる
+    openMemoSheet(key, dish);
+  } else {
+    closeSheet($("editSheet"));
+  }
 }
 
 /* 保存：入力を確かめてから更新する */
@@ -365,7 +388,7 @@ $("editForm").onsubmit = (e) => {
   e.preventDefault();
   const { key, index } = ui.editing;
   const old = store.D[key][index];
-  const dish = readDish(key, $("editName"), $("editUrl"), index);
+  const dish = readDish(key, $("editName"), $("editMemo"), $("editUrl"), index);
   if (!dish) return;
 
   store.D[key][index] = dish;
@@ -380,7 +403,7 @@ $("editForm").onsubmit = (e) => {
   announce(`「${dish.n}」を保存しました`);
 };
 
-$("editCancel").onclick = finishEdit;
+$("editCancel").onclick = () => finishEdit();
 
 /* 保存せずに閉じたとき（外側のタップ・下へのスワイプ・戻る操作）：
    書きかえた内容があれば捨てずに、お知らせから編集に戻れるようにする */
@@ -399,7 +422,7 @@ $("editDelete").onclick = () => {
   const { key, index } = ui.editing;
   const [removed] = store.D[key].splice(index, 1);
   saveStore();
-  finishEdit();
+  finishEdit(true);
   refreshDishViews();
 
   showSnack(`「${removed.n}」を削除しました`, () => {
@@ -411,3 +434,47 @@ $("editDelete").onclick = () => {
     showSnack(`「${removed.n}」を戻しました`);
   });
 };
+
+/* ---------- メモの画面 ----------
+   料理しながら見るので、文字を大きめにして、メモを1行ずつ区切って見せる。
+   メモのほかにレシピのURLもあれば、下に「レシピを開く」を出す */
+
+function openMemoSheet(key, dish) {
+  ui.memo = { key, n: dish.n };
+  $("memoHead").className = `sheet-head meal-${key}`;
+  $("memoPic").innerHTML = dishPicture(dish.n);
+  $("memoTitle").textContent = dish.n;
+  $("memoEdit").hidden = memoDishIndex() < 0; // 今日の献立に残っているだけで、リストからは消した料理は編集できない
+
+  // メモの空行は、行としては出さず、次の行との間を広くあける
+  $("memoLines").innerHTML = dish.m
+    .split("\n")
+    .map((line, i, all) => {
+      if (!line.trim()) return "";
+      const gap = i > 0 && !all[i - 1].trim();
+      return `<li${gap ? ' class="is-apart"' : ""}>${escapeHtml(line)}</li>`;
+    })
+    .join("");
+
+  $("memoRecipe").hidden = !dish.u;
+  if (dish.u) $("memoRecipe").href = dish.u;
+  setFieldError($("memoRecipe"), "");
+  $("memoSheet").scrollTop = 0;
+  openSheet($("memoSheet"));
+}
+
+/* メモの画面で開いている料理が、料理リストの何番目か（なければ -1） */
+const memoDishIndex = () => store.D[ui.memo.key].findIndex((d) => d.n === ui.memo.n);
+
+/* 「編集」：編集シートに切り替える */
+$("memoEdit").onclick = () => {
+  const { key } = ui.memo;
+  const index = memoDishIndex();
+  $("memoSheet").close(); // 続けて次のシートを開くので、履歴は openSheet がまとめて合わせる
+  resumeEdit({ key, index, fromMemo: true });
+};
+
+$("memoClose").onclick = () => closeSheet($("memoSheet"));
+$("memoSheet").addEventListener("close", () => {
+  if (!$("memoSheet").open) ui.memo = null; // すぐ開き直したときは、そのまま
+});

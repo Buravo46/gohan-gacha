@@ -365,6 +365,11 @@ svg {
   color: var(--btn-fg);
   font-weight: 800;
 }
+.btn--soft {      /* リンクなど、控えめに目立たせたい操作（レシピを開く） */
+  background: var(--soft);
+  color: var(--ink);
+  text-decoration: none;
+}
 .btn--danger {    /* 消える操作（入れ替える）。押し間違えないよう、強く塗りつぶさず、薄い赤にする */
   background: var(--error-tint);
   color: var(--error);
@@ -382,7 +387,7 @@ svg {
   min-width: max-content;
 }
 
-/* 小さな丸ボタン（レシピ・元に戻す）。見た目の高さは40pxで、反応する範囲は上下左右に4pxずつ広い */
+/* 小さな丸ボタン（メモ・レシピ・編集・元に戻す）。見た目の高さは40pxで、反応する範囲は上下左右に4pxずつ広い */
 .pill {
   position: relative;
   flex: none;
@@ -402,6 +407,15 @@ svg {
   content: "";
   position: absolute;
   inset: calc((40px - var(--tap)) / 2);
+}
+
+/* 「メモ・レシピ」の「・レシピ」：入りきらない狭いスマホ・大きい文字では省いて「メモ」にする
+   （レシピは、開いたメモの画面にある） */
+@media (max-width: 374px) {
+  .pill-more { display: none; }
+}
+:root[data-text="large"] .pill-more {
+  display: none;
 }
 
 /* 入力欄 */

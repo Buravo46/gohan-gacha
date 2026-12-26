@@ -84,8 +84,8 @@
   width: 100%;
   height: 100%;
 }
-/* レシピのボタンは、絵の下に重ねる（料理名の幅を狭めないため） */
-.has-recipe .meal-pic {
+/* 「メモ」「レシピ」のボタンは、絵の下に重ねる（料理名の幅を狭めないため） */
+.has-link .meal-pic {
   margin-bottom: 44px;
 }
 .meal-card .pill {

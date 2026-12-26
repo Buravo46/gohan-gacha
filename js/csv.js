@@ -1,6 +1,7 @@
 /* =====================================================
    csv.js ― CSVの書き出し・読み込み（バックアップ・引っ越し用）
-   形式：1行目 "食事,料理名,URL"  2行目以降 "朝食,納豆ご飯,https://…"
+   形式：1行目 "食事,料理名,URL,メモ"  2行目以降 "朝食,納豆ご飯,https://…,メモの文"
+   （メモの列がない、以前のCSVも読み込める）
    ===================================================== */
 
 /* ---------- 書き出し ---------- */
@@ -28,10 +29,10 @@ async function saveFile(filename, text) {
 /* 料理リストをCSVに書き出す。
    結果を { ok:true, filename } か { ok:false, message } で返す（message が空なら何も表示しない） */
 async function exportCsv() {
-  const rows = ["食事,料理名,URL"];
+  const rows = ["食事,料理名,URL,メモ"];
   for (const k of MEAL_KEYS) {
     for (const dish of store.D[k]) {
-      rows.push([MEAL_LABEL[k], dish.n, dish.u || ""].map(csvQuote).join(","));
+      rows.push([MEAL_LABEL[k], dish.n, dish.u || "", dish.m || ""].map(csvQuote).join(","));
     }
   }
   if (rows.length < 2) return { ok: false, message: "登録済みの料理がありません" };
@@ -124,6 +125,7 @@ function rowsToDishes(rows) {
       const mealLabel = (r[0] || "").trim();
       const name = (r[1] || "").trim().slice(0, MAX_NAME_LENGTH);
       const url = normalizeUrl(r[2] || ""); // 手で入力するときと同じく、https:// が無くても受け取る
+      const memo = tidyMemo(r[3] || "");
       if (i === 0 && mealLabel === "食事") return; // ヘッダー行
 
       const key = MEAL_KEY_BY_LABEL[mealLabel];
@@ -131,13 +133,13 @@ function rowsToDishes(rows) {
         skipped++;
         return;
       }
-      byMeal[key].push(url ? { n: name, u: url } : { n: name });
+      byMeal[key].push({ n: name, ...(url && { u: url }), ...(memo && { m: memo }) });
       total++;
     });
   return { byMeal, skipped, total };
 }
 
-/* 読み込んだ料理を base に登録する。同じ名前は重複させず、URLが未登録ならURLだけ補う。
+/* 読み込んだ料理を base に登録する。同じ名前は重複させず、URLやメモが未登録なら、それだけ補う。
    新しく増えた料理の数を返す */
 function mergeDishes(base, byMeal) {
   let added = 0;
@@ -147,8 +149,9 @@ function mergeDishes(base, byMeal) {
       if (!existing) {
         base[k].push({ ...dish });
         added++;
-      } else if (!existing.u && dish.u) {
-        existing.u = dish.u;
+      } else {
+        if (!existing.u && dish.u) existing.u = dish.u;
+        if (!existing.m && dish.m) existing.m = dish.m;
       }
     }
   }
@@ -254,7 +257,11 @@ $("csvConfirm").onclick = () => {
 
   const total = countDishes(store.D);
   let message = `${total}品に入れ替えました`;
-  if (!replace) message = added ? `${added}品を追加しました（全${total}品）` : "新しく増えた料理はありませんでした";
+  if (!replace) {
+    const filled = JSON.stringify(before) !== JSON.stringify(after); // 料理は増えなくても、メモやURLが付いたか
+    message = filled ? "今ある料理に、メモやURLを付けました" : "新しく増えた料理はありませんでした";
+    if (added) message = `${added}品を追加しました（全${total}品）`;
+  }
 
   showSnack(message, () => {
     store.D = listBeforeImport(before, after);
