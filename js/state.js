@@ -9,6 +9,11 @@
    store.today: 今日の献立       { day:"2026-12-24", r:{ b:{n,u,m}, … }, lock:{ b:true, … } }
                                  → アプリを開き直しても残る。日付が変わったら使わない
    store.hist : 最近の献立       [{ t:時刻, r:{ b:"料理名"|null, … } }]  1日1行、新しい順
+   store.kind : ガチャの種類     "meals"（朝・昼・夕）| "omakase"（おまかせ）。未選択なら朝・昼・夕
+   store.histO: おまかせの最近の献立  [{ t:時刻, k:料理が入っている食事, n:"料理名" }]  1日1行、新しい順
+                                 → 朝・昼・夕の献立（store.hist）とは分けて残す
+   おまかせの結果は store.today.o（{ k:料理が入っている食事, n, u, m }）に、
+   前回出た料理名は store.last.o に入る
    store.draft: 追加シートの入力途中の文字  { k:"b", n:"料理名", m:"メモ", u:"URL", open:シートを開いていたか }
    store.th   : テーマカラー番号（未選択なら undefined = オレンジ）
    store.mode : 画面の色 "auto"（端末に合わせる）| "light" | "dark"（未選択なら自動）
@@ -25,12 +30,14 @@ let store = {
    result   : 今日の結果       { b:{n,u,m}, … }（まだなら n が "？"）
    locked   : 固定中の食事     { b:true, … }
    previous : 引き直す前の結果  { b:{n,u,m}, … }（「元に戻す」用。引き直した食事だけ入る。なければ null）
+   omakase  : おまかせの結果   { k:料理が入っている食事, n, u, m }（まだなら null。store.today.o にも保存する）
+   previousO: おまかせを引き直す前の結果（「元に戻す」用。なければ null）
    tab      : 表示中の画面     "gacha" | "dishes" | "settings"
    scroll   : 画面ごとのスクロール位置（戻ってきたときに続きから見られるように）
    mealTab  : 料理リストで選んでいる食事
    busy     : 抽選アニメーション中か
-   spinning : 抽選中の食事（カプセルが揺れている）
-   opening  : 結果が出た直後の食事（カプセルが開く）
+   spinning : 抽選中の食事（カプセルが揺れている）。おまかせの抽選中は ["o"]
+   opening  : 結果が出た直後の食事（カプセルが開く）。おまかせは ["o"]
    addMeal  : 追加シートで選んでいる追加先
    addedNow : 追加シートを開いてから追加した料理 [{k:"b", n:"料理名"}]
    editing  : 編集シートで開いている料理 { key:"b", index:0, fromMemo:メモの画面から開いたか }（閉じているときは null）
@@ -40,6 +47,8 @@ const ui = {
   result: {},
   locked: {},
   previous: null,
+  omakase: null,
+  previousO: null,
   tab: "gacha",
   scroll: {},
   mealTab: "b",
@@ -89,7 +98,9 @@ function loadStore() {
   store.D = store.D || {};
   store.ON = store.ON || Object.fromEntries(MEAL_KEYS.map((k) => [k, 1]));
   store.hist = store.hist || [];
+  store.histO = store.histO || [];
   store.last = store.last || {};
+  if (store.kind !== KIND_OMAKASE) store.kind = KIND_MEALS;
   // 古い形式（料理名の文字列だけ）を {n:料理名} に変換
   for (const k of MEAL_KEYS) {
     store.D[k] = (store.D[k] || []).map((x) => (typeof x === "string" ? { n: x } : x));
@@ -110,9 +121,11 @@ function loadToday() {
   ui.result = Object.fromEntries(MEAL_KEYS.map((k) => [k, saved.r[k] || { n: UNDRAWN }]));
   ui.locked = { ...saved.lock };
   ui.previous = null;
+  ui.omakase = saved.o && MEAL_KEYS.includes(saved.o.k) ? saved.o : null;
+  ui.previousO = null;
 }
 
-/* 今日の献立を保存する。最近の献立（store.hist）の今日の行も、いまの内容に合わせる */
+/* 今日の献立を保存する。最近の献立（朝・昼・夕は store.hist、おまかせは store.histO）の今日の行も、いまの内容に合わせる */
 function saveToday() {
   const drawn = MEAL_KEYS.filter((k) => ui.result[k].n !== UNDRAWN);
   ui.day = dayString();
@@ -120,14 +133,19 @@ function saveToday() {
     day: ui.day,
     r: Object.fromEntries(drawn.map((k) => [k, ui.result[k]])),
     lock: ui.locked,
+    ...(ui.omakase ? { o: ui.omakase } : {}),
   };
+  const isPastDay = (h) => dayString(new Date(h.t)) !== ui.day;
   if (drawn.length) {
     const row = Object.fromEntries(
       MEAL_KEYS.map((k) => [k, store.ON[k] && drawn.includes(k) ? ui.result[k].n : null]), // 食べない食事は null
     );
     const today = Object.values(row).some(Boolean) ? [{ t: Date.now(), r: row }] : [];
-    const pastDays = store.hist.filter((h) => dayString(new Date(h.t)) !== ui.day);
-    store.hist = [...today, ...pastDays].slice(0, MAX_HISTORY);
+    store.hist = [...today, ...store.hist.filter(isPastDay)].slice(0, MAX_HISTORY);
+  }
+  if (ui.omakase) {
+    const today = { t: Date.now(), k: ui.omakase.k, n: ui.omakase.n };
+    store.histO = [today, ...store.histO.filter(isPastDay)].slice(0, MAX_HISTORY);
   }
   saveStore();
 }

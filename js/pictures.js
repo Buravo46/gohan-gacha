@@ -274,6 +274,24 @@ function scenePicture(key) {
   </svg>`;
 }
 
+/* おまかせのカードの背景（224×110）。上の SCENES と同じ色と部品を、横長に並べ直したもの */
+const WIDE_SCENES = {
+  b: oval(112, 58, 64, 64, "#fff6d6", 'opacity=".45"') + oval(112, 58, 47, 47, "#fffbea", 'opacity=".75"') + cloud(34, 24, 0.7, 0.8) + cloud(192, 38, 0.55, 0.65),
+  l: oval(112, 56, 56, 56, "#fff", 'opacity=".45"') + oval(194, 20, 10, 10, "#ffe27a") + oval(194, 20, 15, 15, "#ffe27a", 'opacity=".35"') + cloud(38, 26, 0.78, 0.95) + cloud(170, 50, 0.48, 0.8),
+  d: oval(112, 58, 56, 56, "#a79ffc", 'opacity=".42"') + put(96, 2, shape("M95 12a13 13 0 1 0 9 20 11 11 0 0 1-9-20z", "#ffe9a8")) + star(22, 20, 4.5) + star(56, 12, 3, 0.8) + star(14, 54, 3, 0.7) + star(160, 26, 2.5, 0.8) + star(206, 58, 3.5, 0.8) + star(36, 40, 2.5, 0.7),
+};
+function wideScenePicture(key) {
+  const { sky, table } = SCENES[key];
+  return `<svg class="scene" viewBox="0 0 224 110" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="wide-sky-${key}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient>
+      <linearGradient id="wide-table-${key}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${table[0]}"/><stop offset="1" stop-color="${table[1]}"/></linearGradient>
+    </defs>
+    <rect width="224" height="110" fill="url(#wide-sky-${key})"/>${WIDE_SCENES[key]}
+    <path d="M-10 84Q112 72 234 84V120H-10z" fill="url(#wide-table-${key})"/>
+  </svg>`;
+}
+
 /* 食事の印（タブ・追加先・編集シート）。朝日・昼の太陽・月 */
 const MEAL_ART = {
   b: () => shape("M26 74a34 34 0 0 1 68 0z", "#ffb52e") + line("M60 16v10M22 32l7 7M98 32l-7 7M6 66h9M105 66h9", "#ffb52e", 7) + line("M10 86h100M30 102h60", "#f08a3c", 7),

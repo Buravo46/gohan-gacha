@@ -397,6 +397,11 @@ $("editForm").onsubmit = (e) => {
   for (const shown of [ui.result, ui.previous || {}]) {
     if (shown[key]?.n === old.n) shown[key] = dish;
   }
+  // おまかせの結果も同じ
+  if (store.last[OMAKASE] === old.n) store.last[OMAKASE] = dish.n;
+  for (const name of ["omakase", "previousO"]) {
+    if (ui[name]?.k === key && ui[name].n === old.n) ui[name] = { k: key, ...dish };
+  }
   saveToday();
   finishEdit();
   refreshDishViews();

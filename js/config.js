@@ -18,6 +18,14 @@ const MEAL_LABEL = Object.fromEntries(MEALS.map((m) => [m.key, m.label])); // b 
 const MEAL_SHORT = Object.fromEntries(MEALS.map((m) => [m.key, m.short])); // b → "朝"
 const MEAL_KEY_BY_LABEL = Object.fromEntries(MEALS.map((m) => [m.label, m.key])); // "朝食" → b
 
+/* ガチャの種類。ガチャ画面の上のボタンで切り替える。値は保存データ（store.kind）にも使われる
+   ・KIND_MEALS ……… 朝・昼・夕：食事ごとに、その食事の料理から1品ずつ決める
+   ・KIND_OMAKASE …… おまかせ：朝食・昼食・夕食の料理をすべて候補にして、1品だけ決める */
+const KIND_MEALS = "meals";
+const KIND_OMAKASE = "omakase";
+const OMAKASE = "o";             // おまかせのカードを表す印（食事の key と同じ場所で使う）
+const OMAKASE_LABEL = "おまかせ";
+
 /* 表示用の文字 */
 const UNDRAWN = "？"; // まだ抽選していないとき
 

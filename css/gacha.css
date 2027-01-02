@@ -1,6 +1,6 @@
 /* =====================================================
    gacha.css ― ガチャ画面
-   見出し / 食事カード / 食べるスイッチ / ガチャボタン / 最近の献立
+   見出し / ガチャの種類 / 食事カード / おまかせのカード / 食べるスイッチ / ガチャボタン / 最近の献立
    ===================================================== */
 
 .view--gacha {
@@ -27,6 +27,15 @@
   font-size: var(--font-caption);
   line-height: 1.4;
   color: var(--muted);
+}
+
+/* ---------- ガチャの種類（おまかせ／朝・昼・夕） ----------
+   料理リストの食事タブと同じ部品（css/layout.css の .meal-choices）を、2つ並びで使う */
+.gacha-kinds {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.gacha-kinds [aria-pressed="true"] {
+  color: var(--ink);
 }
 
 /* ---------- 食事カード（朝・昼・夕） ----------
@@ -151,6 +160,103 @@
 /* 固定中：料理が透明なカプセルに入り、カード全体がその食事の色になる */
 .meal-card.is-locked {
   background: var(--meal-tint);
+}
+
+/* ---------- おまかせのカード ----------
+   朝食・昼食・夕食の全部の料理から1品だけ決める。カードは1枚で、上に絵、下に文字。
+   決まる前は朝・昼・夕の3つのカプセル、決まった後は料理の絵と、その料理が入っている食事の背景 */
+.meal-card.omakase-card {   /* 絵の大きさは、狭い画面でも食事カードのようには小さくしない */
+  --pic: 152px;
+  display: block;
+  min-height: 0;
+}
+.omakase-scene {
+  height: 200px;
+  align-items: flex-end;
+  padding-bottom: var(--space-sm);
+}
+.omakase-scene.is-waiting {   /* 決まる前：3つの背景を横に並べる */
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  padding-bottom: 0;
+}
+.omakase-slot {
+  --pic: min(100px, 88%);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.omakase-slot .meal-pic {
+  aspect-ratio: 1;
+  height: auto;
+}
+.omakase-card .meal-main {
+  padding: var(--space-md) var(--space-lg) var(--space-lg);
+}
+.omakase-body {   /* 決まる前と後で高さを変えない */
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 100px;
+}
+.omakase-card .meal-pool .pic {   /* 狭い画面では、7つの絵が収まるように小さくなる */
+  flex: 0 1 46px;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  aspect-ratio: 1;
+}
+.omakase-card .pool-more {
+  flex: none;
+  white-space: nowrap;
+}
+.omakase-result {   /* 料理名と「メモ・レシピ」 */
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: var(--tap);
+}
+.omakase-result .meal-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--font-title);
+  line-height: 1.3;
+}
+.omakase-card .pill {   /* 食事カードでは絵の下に重ねているボタンを、料理名の右に置く */
+  position: relative;
+  inset: auto;
+  width: auto;
+  padding: 0 var(--space-md);
+  background: var(--soft);
+}
+.omakase-from {   /* 「夕食の料理リストから」 */
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 14px 0 10px;
+  border-radius: var(--radius-pill);
+  background: var(--meal-tint);
+  color: var(--meal-ink);
+  font-size: var(--font-caption);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.omakase-from .pic {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.omakase-card.is-spinning .meal-name {   /* 抽選中に次々と変わる名前。結果と同じ位置に出す */
+  margin: 0;
+  font-size: var(--font-title);
+  line-height: var(--tap);
 }
 
 /* ---------- 食べるスイッチ ----------
@@ -422,4 +528,14 @@
   padding: 4px;
   border-radius: var(--radius-tile);
   background: var(--meal-tint);
+}
+/* おまかせの表：1日に1品なので、絵の右に料理名を置く */
+.history-one {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+.history-one .pic {
+  flex: none;
+  margin-bottom: 0;
 }
